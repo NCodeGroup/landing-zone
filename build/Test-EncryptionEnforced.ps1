@@ -1,4 +1,7 @@
 #!/usr/bin/env pwsh
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
 #requires -version 7
 # Fails when a root under live/ doesn't enforce encryption of both its state and its plans: Identity ADR-1132 has each
 # root's `encryption` block set `enforced = true` inside its `state` block and inside its `plan` block, so OpenTofu

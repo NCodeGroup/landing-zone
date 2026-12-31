@@ -1,4 +1,7 @@
 #!/usr/bin/env pwsh
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
 #requires -version 7
 # Tests build/Test-EncryptionEnforced.ps1: a root passes only when `enforced = true` is inside both the state block and
 # the plan block of its encryption block, and the failure names the root.
