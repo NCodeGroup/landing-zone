@@ -55,3 +55,20 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  # The gitleaks hook's rev in .pre-commit-config.yaml. build/Get-ToolPinUpdate.ps1 reports the pins no ecosystem
+  # reads.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      pre-commit:
+        patterns: ["*"]
+      pre-commit-security:
+        applies-to: security-updates
+        patterns: ["*"]
