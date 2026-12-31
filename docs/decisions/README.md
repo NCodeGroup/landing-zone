@@ -75,3 +75,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1001](./1001-the-landing-zone-is-public.md) | The landing zone's code, decisions and issues live in the public NCodeGroup/landing-zone repository | Accepted |
 | [1002](./1002-an-aws-organization-of-its-own.md) | NCode Group has an AWS organization of its own, whose management account runs no workload | Accepted |
 | [1003](./1003-owner-logins-use-recovery-sub-addresses.md) | Each owner account signs in with a unique sub-address of the owner's recovery mailbox | Accepted |
+| [1004](./1004-vendor-accounts-are-ncode-groups-own.md) | NCode Group's vendor accounts are its own, never shared with its operator's personal use | Accepted |
