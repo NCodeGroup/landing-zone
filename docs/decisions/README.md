@@ -80,3 +80,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1006](./1006-aws-accounts-and-service-control-policies.md) | NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies | Accepted |
 | [1007](./1007-budget-alerts-at-every-billing-vendor.md) | Every vendor that can bill NCode Group has a budget alert, sent to the owner's recovery mailbox | Accepted |
 | [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted |
+| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted |
