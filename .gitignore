@@ -29,3 +29,27 @@ best-practices-prompt.txt
 .env.*
 !.env.example
 /secrets/
+
+# OpenTofu working directories, state and plans: state lives in a remote backend or outside the repository, never in Git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+
+# Plan and apply output can hold rendered secrets: never commit it
+plan.txt
+apply.txt
+
+# Local-only overrides, such as a root's first-run local backend
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Operator-specific or secret variable files: Identity ADR-1132 keeps operator-specific values out of the code
+*.auto.tfvars
+*.auto.tfvars.json
+secrets.tfvars
