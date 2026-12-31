@@ -177,3 +177,72 @@ with a passphrase; then its state moves into the bucket it created and is encryp
   -reconfigure`, check that `tofu plan` reports no changes, and try step 10 again.
 - After the move, a bad apply is undone by restoring the state object's previous version: the bucket keeps each
   earlier version for 90 days.
+
+## 2. Porkbun: NCode Group's Own Account and the Move of Its Domains
+
+NCode Group's domains move from the personal Porkbun account that holds them into an account of NCode Group's own
+([ADR-1004](decisions/1004-vendor-accounts-are-ncode-groups-own.md)). Porkbun pushes a domain into another Porkbun
+account at no charge, and the receiving account accepts it within 72 hours
+([Porkbun](https://kb.porkbun.com/article/72-how-to-push-a-domain-into-another-account), read 2026-12-31). A push
+changes the account that holds the registration, not the domain's nameservers, so DNS and mail keep answering
+throughout.
+
+| Domains | Where they go |
+| --- | --- |
+| `ncode.io`, `nidentity.io`, `ncodegroup.com`, `ncodegroup.net` | They move into NCode Group's account |
+| Every other domain in the personal account, the operator's personal and family domains | They stay where they are; this page names none of them |
+
+A domain of NCode Group's that this table doesn't name gets a row here, in a pull request, before it moves.
+
+### Open the Account
+
+1. **Sign up** at porkbun.com with the login email `<mailbox>+porkbun@<domain>`, a username of NCode Group's own, and
+   NCode Group's phone number and mailing address. Store the username and the password in the password manager.
+   - Who: the owner.
+   - Check: the owner signs in to the new account, and its account page shows the sub-address as its email.
+2. **Secure the sign-in.** Under *Account*, *Security and sign-in*, register a passkey or a hardware security key, and
+   create the one-time backup codes and keep them offline.
+   - Who: the owner.
+   - Check: signing in again asks for the security key, and the backup codes are in the offline store.
+3. **Verify the account's identity.** Porkbun asks a new account to complete its ID verification before it takes part
+   in an account transfer; ask Porkbun's support for it.
+   - Who: the owner.
+   - Check: Porkbun's support confirms the verification is complete.
+4. **Add NCode Group's payment method,** so renewals never charge the personal account's card.
+   - Who: the owner.
+   - Check: the account's billing page lists NCode Group's card and no other.
+
+### Move the Domains
+
+5. **Record each domain as it is,** before the push: its nameservers, its DS records, its expiry date and whether
+   auto-renew, the registrar lock and WHOIS privacy are on. Keep the notes in the password manager, never in this
+   repository.
+   - Who: the owner.
+   - Check: `nslookup -type=NS <domain> 1.1.1.1` and `nslookup -type=DS <domain> 1.1.1.1` print what the
+     notes hold, for each domain in the table.
+6. **Push the first domain.** Start with `ncodegroup.net`, the one with the least traffic: in the personal account's
+   *Domain Management*, open its *Details*, choose *Push Domain* under *Account Transfer*, enter the new account's
+   username and submit.
+   - Who: the owner, in the personal account.
+   - Check: the push email reaches `<mailbox>+porkbun@<domain>`.
+7. **Accept the push** with the email's *ACCEPT TRANSFER* link, within 72 hours, signed in to the new account.
+   - Who: the owner, in the new account.
+   - Check: the domain is listed in the new account and no longer in the personal one, and the two `nslookup` commands
+     of step 5 print what its notes hold.
+8. **Push and accept the other three domains,** one after another, as steps 6 and 7 do, once the first has moved and
+   checks out.
+   - Who: the owner.
+   - Check: the new account lists the four domains, and each one's nameservers and DS records match step 5's notes.
+9. **Bring each domain's settings back** to what step 5 recorded, then set the registrant contact to NCode Group's:
+   auto-renew on, the registrar lock on and WHOIS privacy on.
+   - Who: the owner, in the new account.
+   - Check: `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited` for each
+     of the four domains.
+
+### Rollback
+
+- Before a push is accepted, cancel it in the personal account, or let its 72 hours lapse.
+- After a domain has moved, push it back from the new account into the personal one with steps 6 and 7, the two
+  accounts' roles swapped. Its nameservers don't change either way.
+  - Who: the owner.
+  - Check: the personal account lists the domain again, and its nameservers and DS records match step 5's notes.
