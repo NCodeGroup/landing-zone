@@ -1,0 +1,64 @@
+variable "management_account_id" {
+  description = "ID of the management account, ncode-mgmt. The AWS provider refuses to run against any other account."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.management_account_id))
+    error_message = "management_account_id must be a 12-digit AWS account ID."
+  }
+}
+
+variable "aws_region" {
+  description = "Region of the state bucket and its KMS key, and the provider's default Region."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", var.aws_region))
+    error_message = "aws_region must be an AWS Region code, such as us-west-2."
+  }
+}
+
+variable "audit_root_email" {
+  description = "Root email of the ncode-audit account: the recovery mailbox's sub-address named for the account (ADR-1003)."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@+[:space:]]+\\+ncode-audit@[^@[:space:]]+$", var.audit_root_email))
+    error_message = "audit_root_email must be the recovery mailbox's sub-address <mailbox>+ncode-audit@<domain>."
+  }
+}
+
+variable "organization_id" {
+  description = "ID of the organization created by hand before the first apply, which an import block adopts. Null once it is in the state."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.organization_id == null || can(regex("^o-[a-z0-9]{10,32}$", var.organization_id))
+    error_message = "organization_id must be an AWS Organizations ID, such as o-exampleorgid, or null."
+  }
+}
+
+variable "audit_account_id" {
+  description = "ID of the ncode-audit account, which names the state bucket and the KMS key the backend and the encryption use. Null until the account exists."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.audit_account_id == null || can(regex("^[0-9]{12}$", var.audit_account_id))
+    error_message = "audit_account_id must be a 12-digit AWS account ID, or null."
+  }
+}
+
+variable "state_passphrase" {
+  description = "Passphrase that encrypts the state and plans until they move into the audit account's bucket. Held in the owner's password manager."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.state_passphrase == null ? true : length(var.state_passphrase) >= 32
+    error_message = "state_passphrase must be at least 32 characters."
+  }
+}

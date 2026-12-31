@@ -1,0 +1,444 @@
+# Runbook
+
+The landing zone's numbered manual steps: what no vendor's API does, such as signing up, proving identity, moving a
+domain or adding a second owner, and the applies of the roots under `live/`, which the owner runs by hand
+([ADR-1000](decisions/1000-the-landing-zone-covers-every-vendor.md),
+[ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)).
+
+Each step names who does it and how to check it:
+
+- **The owner** is the person who owns NCode Group's vendor accounts. Every sign-up, sign-in, apply and move is the
+  owner's.
+- **The second owner** is a second maintainer, once one joins, with a login of their own at each vendor
+  ([ADR-1005](decisions/1005-vendor-sign-in-and-second-owners.md)).
+- **An agent** writes and changes these steps and the code they apply, in a pull request, and runs none of them.
+
+A step changes in the same pull request as the code or the decision it follows.
+
+## Before You Start
+
+- Every account below gets a passkey or a hardware security key wherever the vendor offers one, and its backup or
+  recovery codes are kept offline; an authenticator app's code is a backup only
+  ([ADR-1005](decisions/1005-vendor-sign-in-and-second-owners.md)).
+- Every owner login and every AWS root email is a sub-address of the owner's recovery mailbox, unique to its account
+  and never at one of NCode Group's domains ([ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md)).
+  This page names them by placeholder; the owner's password manager holds the real addresses.
+- Account IDs, root emails, IP addresses and contacts stay out of this repository, its issues and its pull requests
+  ([ADR-1001](decisions/1001-the-landing-zone-is-public.md)).
+
+| Placeholder | Meaning |
+| --- | --- |
+| `<mailbox>@<domain>` | The owner's recovery mailbox, off NCode Group's domains |
+| `<mailbox>+<name>@<domain>` | Its sub-address for one account, such as `<mailbox>+ncode-audit@<domain>` |
+| `<aws-region>` | The Region of the landing zone's state, `us-west-2` |
+| `<state folder>` | A folder on the owner's machine outside every clone, for the first applies' local state |
+
+## 1. AWS: the Bootstrap Root
+
+[`live/bootstrap`](../live/bootstrap/README.md) adopts NCode Group's AWS organization and creates the `ncode-audit`
+account and, in it, the bucket and the KMS key that hold the landing zone's state
+([ADR-1002](decisions/1002-an-aws-organization-of-its-own.md),
+[ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md)). Its first applies run on local state encrypted
+with a passphrase; then its state moves into the bucket it created and is encrypted with the key it created
+([ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)).
+
+### Before the First Apply
+
+1. **The management account.** Sign up at AWS with "Sign up for AWS (advanced)", never the default "Sign up for AWS
+   (new)" flow, with the root email `<mailbox>+ncode-mgmt@<domain>`, the account name `ncode-mgmt`, a payment method
+   and the phone verification. Give the root user a passkey or a hardware security key as its MFA device.
+   - Who: the owner.
+   - Check: signed in as the root user, the console's account page names the account `ncode-mgmt`, and IAM's security
+     credentials page lists an MFA device for the root user.
+2. **The organization.** Signed in as the root user, open AWS Organizations and choose *Create an organization*, with
+   all features. Copy the organization ID, `o-` and its letters and digits, into the password manager.
+   - Who: the owner.
+   - Check: AWS Organizations shows `ncode-mgmt` as the management account of the organization.
+3. **IAM Identity Center,** which the owner signs in through for every apply. Switch the console to `<aws-region>`
+   first, then enable IAM Identity Center as an organization instance. Under *Settings*, require MFA every time a user
+   signs in, with security keys and built-in authenticators. Create the group `administrators`, a user for the owner
+   with the email `<mailbox>+ncode-sso@<domain>` in that group, and the permission set `AdministratorAccess` from AWS's
+   managed policy with a one-hour session, and assign the group with that permission set to `ncode-mgmt`. Accept the
+   user's invitation, set its password and register a passkey or a hardware security key.
+   - Who: the owner.
+   - Check: the AWS access portal, signed in as the owner's user, lists `ncode-mgmt` with `AdministratorAccess`.
+4. **The local profile.** Run `aws configure sso` with the access portal's URL and `<aws-region>`, choose `ncode-mgmt`
+   and `AdministratorAccess`, and name the profile `ncode-mgmt-admin`. Then sign out of the root user and keep its
+   credentials offline: it is the break-glass access, used only when IAM Identity Center fails.
+   - Who: the owner.
+   - Check: `aws sts get-caller-identity --profile ncode-mgmt-admin` prints the management account's ID and a role ARN
+     with `AWSReservedSSO_AdministratorAccess_` in it.
+5. **The state passphrase.** Generate at least 32 random characters and store them in the password manager before the
+   first apply: until the state moves into the bucket, losing the passphrase loses the state.
+   - Who: the owner.
+   - Check: the password manager holds the passphrase.
+
+### The First Applies, on Local State
+
+6. **The shell.** Open a new PowerShell in the clone's `live/bootstrap` folder and give it the credentials and the
+   values the root reads, for this shell only and never in a file:
+
+   ```powershell
+   $env:AWS_PROFILE = 'ncode-mgmt-admin'
+   aws sso login
+   $env:TF_VAR_management_account_id = Read-Host 'Management account ID'
+   $env:TF_VAR_aws_region = Read-Host 'Region'
+   $env:TF_VAR_audit_root_email = Read-Host 'Root email of ncode-audit'
+   $env:TF_VAR_organization_id = Read-Host 'Organization ID'
+   $env:TF_VAR_state_passphrase = Read-Host -MaskInput 'State passphrase'
+   ```
+
+   - Who: the owner.
+   - Check: `aws sts get-caller-identity` prints the management account's ID.
+7. **The override file.** Create `bootstrap_override.tf` in `live/bootstrap`, with the full path of `<state folder>` in
+   place of the placeholder. It keeps the state on the owner's machine and makes the passphrase method primary until
+   the state moves; `.gitignore` keeps every `*_override.tf` out of Git:
+
+   ```hcl
+   terraform {
+     backend "local" {
+       path = "<state folder>/bootstrap.tfstate"
+     }
+
+     encryption {
+       state {
+         method   = method.aes_gcm.passphrase
+         enforced = true
+       }
+
+       plan {
+         method   = method.aes_gcm.passphrase
+         enforced = true
+       }
+     }
+   }
+   ```
+
+   - Who: the owner.
+   - Check: `git status --short --ignored` lists `!! bootstrap_override.tf`.
+8. **The organization and the audit account.** The audit account's provider needs the account's ID, which exists only
+   once the account does, so this apply targets the organization, the account and the management account's alias:
+
+   ```powershell
+   tofu init
+   tofu plan -out bootstrap.tfplan -target aws_organizations_organization.this -target aws_organizations_account.audit -target aws_iam_account_alias.management
+   tofu apply bootstrap.tfplan
+   ```
+
+   - Who: the owner.
+   - Check: the plan imports the organization with no change and adds the account and the alias, and changes or
+     destroys nothing; after the apply, AWS Organizations lists `ncode-audit` as active, and its welcome mail reaches
+     `<mailbox>+ncode-audit@<domain>`.
+9. **The rest of the root.** Plan and apply without a target:
+
+   ```powershell
+   tofu plan -out bootstrap.tfplan
+   tofu apply bootstrap.tfplan
+   ```
+
+   - Who: the owner.
+   - Check: the plan only adds, the audit account's alias, the key, its alias, the bucket and the bucket's settings;
+     after the apply, `tofu output state_bucket` prints `ncode-audit-tofu-state-` and the audit account's ID.
+
+### The Move of the State into the Bucket
+
+10. **The move.** Give the shell the audit account's ID, delete the override file and let OpenTofu copy the state into
+    the bucket, answering `yes` when it asks. The passphrase method, the encryption's fallback, reads the local state,
+    and the audit account's KMS key encrypts the copy:
+
+    ```powershell
+    $env:TF_VAR_audit_account_id = tofu output -raw audit_account_id
+    Remove-Item bootstrap_override.tf
+    tofu init -migrate-state
+    ```
+
+    - Who: the owner.
+    - Check: `tofu plan` reports no changes, and `tofu state list` lists the bucket, read from the bucket itself.
+11. **Clean up.** Delete `<state folder>/bootstrap.tfstate`, its `.backup` file and `bootstrap.tfplan`, then close the
+    shell and let the AWS session expire.
+    - Who: the owner.
+    - Check: `Test-Path` is `False` for each of the three files.
+
+### Later Applies
+
+12. **Each later apply,** once its pull request has merged: in a new shell in `live/bootstrap`, set `AWS_PROFILE`, run
+    `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email` and
+    `TF_VAR_audit_account_id`, as step 6 does; the passphrase and the organization ID aren't needed again. Then run
+    `tofu init`, `tofu plan -out bootstrap.tfplan`, review the plan, `tofu apply bootstrap.tfplan`, and delete
+    `bootstrap.tfplan`.
+    - Who: the owner.
+    - Check: a `tofu plan` after the apply reports no changes.
+
+### Rollback
+
+- A failed apply before the move leaves the local state as the last apply wrote it: correct the cause and run the same
+  step again.
+- A failed move leaves the local state in place: create the override file of step 7 again, run `tofu init -reconfigure`,
+  check that `tofu plan` reports no changes, and try step 10 again.
+- After the move, a bad apply is undone by restoring the state object's previous version: the bucket keeps each
+  earlier version for 90 days.
+
+## 2. Porkbun: NCode Group's Own Account and the Move of Its Domains
+
+NCode Group's domains move from the personal Porkbun account that holds them into an account of NCode Group's own
+([ADR-1004](decisions/1004-vendor-accounts-are-ncode-groups-own.md)). Porkbun pushes a domain into another Porkbun
+account at no charge, and the receiving account accepts it within 72 hours
+([Porkbun](https://kb.porkbun.com/article/72-how-to-push-a-domain-into-another-account), read 2026-12-31). A push
+changes the account that holds the registration, not the domain's nameservers, so DNS and mail keep answering
+throughout.
+
+| Domains | Where they go |
+| --- | --- |
+| `ncode.io`, `nidentity.io`, `ncodegroup.com`, `ncodegroup.net` | They move into NCode Group's account |
+| Every other domain in the personal account, the operator's personal and family domains | They stay where they are; this page names none of them |
+
+A domain of NCode Group's that this table doesn't name gets a row here, in a pull request, before it moves.
+
+### Open the Account
+
+1. **Sign up** at porkbun.com with the login email `<mailbox>+porkbun@<domain>`, a username of NCode Group's own, and
+   NCode Group's phone number and mailing address. Store the username and the password in the password manager.
+   - Who: the owner.
+   - Check: the owner signs in to the new account, and its account page shows the sub-address as its email.
+2. **Secure the sign-in.** Under *Account*, *Security and sign-in*, register a passkey or a hardware security key, and
+   create the one-time backup codes and keep them offline.
+   - Who: the owner.
+   - Check: signing in again asks for the security key, and the backup codes are in the offline store.
+3. **Verify the account's identity.** Porkbun asks a new account to complete its ID verification before it takes part
+   in an account transfer; ask Porkbun's support for it.
+   - Who: the owner.
+   - Check: Porkbun's support confirms the verification is complete.
+4. **Add NCode Group's payment method,** so renewals never charge the personal account's card.
+   - Who: the owner.
+   - Check: the account's billing page lists NCode Group's card and no other.
+
+### Move the Domains
+
+5. **Record each domain as it is,** before the push: its nameservers, its DS records, its expiry date and whether
+   auto-renew, the registrar lock and WHOIS privacy are on. Keep the notes in the password manager, never in this
+   repository.
+   - Who: the owner.
+   - Check: `nslookup -type=NS <domain> 1.1.1.1` and `nslookup -type=DS <domain> 1.1.1.1` print what the
+     notes hold, for each domain in the table.
+6. **Push the first domain.** Start with `ncodegroup.net`, the one with the least traffic: in the personal account's
+   *Domain Management*, open its *Details*, choose *Push Domain* under *Account Transfer*, enter the new account's
+   username and submit.
+   - Who: the owner, in the personal account.
+   - Check: the push email reaches `<mailbox>+porkbun@<domain>`.
+7. **Accept the push** with the email's *ACCEPT TRANSFER* link, within 72 hours, signed in to the new account.
+   - Who: the owner, in the new account.
+   - Check: the domain is listed in the new account and no longer in the personal one, and the two `nslookup` commands
+     of step 5 print what its notes hold.
+8. **Push and accept the other three domains,** one after another, as steps 6 and 7 do, once the first has moved and
+   checks out.
+   - Who: the owner.
+   - Check: the new account lists the four domains, and each one's nameservers and DS records match step 5's notes.
+9. **Bring each domain's settings back** to what step 5 recorded, then set the registrant contact to NCode Group's:
+   auto-renew on, the registrar lock on and WHOIS privacy on.
+   - Who: the owner, in the new account.
+   - Check: `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited` for each
+     of the four domains.
+
+### Rollback
+
+- Before a push is accepted, cancel it in the personal account, or let its 72 hours lapse.
+- After a domain has moved, push it back from the new account into the personal one with steps 6 and 7, the two
+  accounts' roles swapped. Its nameservers don't change either way.
+  - Who: the owner.
+  - Check: the personal account lists the domain again, and its nameservers and DS records match step 5's notes.
+
+## 3. Cloudflare: NCode Group's Own Account and the Move of Its Zones
+
+NCode Group's zones, `ncode.io` and `nidentity.io`, move from the personal Cloudflare account that holds them into an
+account of NCode Group's own, at no cost ([ADR-1004](decisions/1004-vendor-accounts-are-ncode-groups-own.md)).
+Cloudflare moves a zone by adding it to the receiving account and pointing the registrar's nameservers at that
+account's pair: DNSSEC comes off first, the DNS records are exported and imported, certificates are issued again, and
+the old account marks its zone *Moved Away*, then *Deleted* seven days later
+([Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/move-domain/), read 2026-12-31). Both
+accounts answer with the same records while the nameservers change, so the move interrupts neither zone's DNS; only
+DNSSEC is off, for a few hours. Every other zone of the personal account stays there.
+
+These reach the personal account and follow the zones:
+
+- `NCodeGroup/identity-platform`'s `live/bootstrap` root names the account by its `cloudflare_account_id` and holds
+  `nidentity.io`'s zone, its DNSSEC, CAA and DMARC records and the scoped API tokens it mints for CI, which it stores
+  in AWS SSM.
+- Its `live/global` root holds `nidentity.io`'s Email Routing: its settings, its destination address and its rules.
+- The short-lived bootstrap token the platform's runbook makes for each of its applies.
+- Any other API token, Email Routing rule, redirect rule or Worker route of the personal account that names either
+  zone, which step 3 lists.
+
+The platform's zone, records, DNSSEC and tokens stay in the platform's repository, which re-points its roots at the
+new account in a change of its own.
+
+### Open the Account
+
+1. **Sign up** at Cloudflare with the login email `<mailbox>+cloudflare@<domain>`, on the Free plan, which needs no
+   payment method.
+   - Who: the owner.
+   - Check: the owner signs in to the new account, and its profile shows the sub-address as its email.
+2. **Secure the sign-in.** Under *My Profile*, *Authentication*, add a hardware security key or a passkey as the
+   two-factor method, and keep the backup codes offline. The second owner's login is a member of their own, added by
+   the account's members as code, never this login.
+   - Who: the owner.
+   - Check: signing in again asks for the security key, and the backup codes are in the offline store.
+
+### Prepare the Move
+
+3. **List what reaches each zone** in the personal account: its API tokens, account-owned and user-owned, its Email
+   Routing rules and destination addresses, its redirect and page rules, its Worker routes and its subscriptions. Keep
+   the list in the password manager's notes.
+   - Who: the owner.
+   - Check: the notes have a line for each item the personal account's dashboard shows for `ncode.io` and
+     `nidentity.io`.
+4. **Export each zone's DNS records** from the personal account's *DNS*, *Records*, *Import and Export*, and keep the
+   two files outside every clone.
+   - Who: the owner.
+   - Check: each file holds as many records as the zone's *DNS* page lists.
+5. **Turn DNSSEC off.** At NCode Group's Porkbun account, delete each zone's DS records; wait at least two hours,
+   twice the one-hour TTL of a DS record in `.io` (read 2026-12-31); then disable DNSSEC in each zone of the personal
+   account.
+   - Who: the owner.
+   - Check: `nslookup -type=DS <zone> 1.1.1.1` finds no DS record, and each zone's *DNSSEC* page in the personal
+     account reads *Disabled*.
+
+### Move Each Zone
+
+6. **Add `ncode.io` to the new account** on the Free plan, and import step 4's file for it instead of the records
+   Cloudflare finds by scanning. Copy the zone's settings, rules and Email Routing that step 3 listed.
+   - Who: the owner.
+   - Check: the new zone's records match step 4's file, record for record, and it is *Pending*.
+7. **Add `nidentity.io` to the new account** through the platform's repository: its owner applies the change that
+   points its roots' `cloudflare_account_id` at the new account, which creates the zone, its records, its Email
+   Routing and its CI tokens there.
+   - Who: the owner, through the platform repository's own change.
+   - Check: the new zone is *Pending* and its records match step 4's file for `nidentity.io`.
+8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: at NCode Group's Porkbun
+   account, replace the zone's nameservers with the pair the new account assigns it, then choose *Re-check now* on the
+   zone's *Overview*.
+   - Who: the owner.
+   - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the new pair, and the zone reads *Active* in the new account and
+     *Moved Away* in the personal one.
+9. **Check the certificates.** Cloudflare issues a zone's edge certificates again in the new account once the zone is
+   active.
+   - Who: the owner.
+   - Check: each host of the zone that served HTTPS before the move answers with a valid certificate, such as
+     `Invoke-WebRequest https://<host> -Method Head` without an error.
+10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows at NCode Group's Porkbun
+    account.
+    - Who: the owner.
+    - Check: `nslookup -type=DS <zone> 1.1.1.1` prints the new DS record, and the zone's *DNSSEC* page reads *Active*.
+11. **Retire what reached the old zones:** revoke each API token step 3 listed that names them, the platform's CI
+    tokens included once the platform's roots have minted their replacements, and cancel any add-on or subscription
+    on the old zones.
+    - Who: the owner.
+    - Check: the personal account's *API Tokens* page lists no token that names either zone, and the platform's next
+      CI run passes with the new tokens.
+
+### Rollback
+
+- Before step 8, delete the zone from the new account: nothing points at it yet.
+- After step 8, and within the seven days the old zone stays *Moved Away*, put the personal account's nameserver pair
+  back at Porkbun, choose *Re-check now* on the old zone, and turn its DNSSEC on again with step 10, in the personal
+  account.
+  - Who: the owner.
+  - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the personal account's pair, and the old zone reads *Active*.
+
+## 4. nuget.org: the `NCode` Account
+
+The `NCode` account on nuget.org holds the `NCode` package ID prefix and owns NCode Group's packages. A nuget.org
+organization has one or more administrators, each a member signed in with an account of their own; a user account can
+be transformed into an organization, which can't be undone
+([nuget.org](https://learn.microsoft.com/en-us/nuget/nuget-org/organizations-on-nuget-org), read 2026-12-31).
+nuget.org signs people in with a Microsoft account and requires two-factor authentication on every account.
+
+1. **The owner's own sign-in.** The owner signs in to nuget.org with a user account of their own, through a Microsoft
+   account that has a passkey or a hardware security key, and keeps its recovery code offline.
+   - Who: the owner.
+   - Check: the Microsoft account's security page lists the passkey or the key.
+2. **`NCode` as an organization.** When `NCode` is a user account, transform it into an organization from *Manage
+   Organizations*, *Transform your account to an organization*, naming the owner's own user account as its
+   administrator. Set the organization's email to `<mailbox>+nuget@<domain>`.
+   - Who: the owner.
+   - Check: *Manage Organizations* lists `NCode` as an organization with the owner as its administrator, and the
+     `NCode` profile still lists NCode Group's packages.
+3. **The second owner,** once one joins: they sign in to nuget.org with a user account of their own, as step 1 does,
+   and the owner adds that account to `NCode` as an *Administrator* by its user name. An organization can have several
+   administrators, so neither owner takes over from the other.
+   - Who: the second owner, then the owner.
+   - Check: the organization's members page lists two administrators.
+
+## 5. npm: the `@ncodegroup` Scope
+
+The `ncodegroup` organization on npm owns the `@ncodegroup` scope. Its owners are each an npm user account of their
+own; npm's two-factor authentication takes a security key, which can be a passkey such as Touch ID or Windows Hello,
+and an organization's owner can require it of every member
+([npm](https://docs.npmjs.com/requiring-two-factor-authentication-in-your-organization), read 2026-12-31).
+
+1. **The owner's own sign-in.** The owner's npm user account, with the email `<mailbox>+npm@<domain>`, turns on
+   two-factor authentication with a security key, and keeps its recovery codes offline.
+   - Who: the owner.
+   - Check: the account's settings page shows two-factor authentication enabled with a security key.
+2. **The organization.** When `ncodegroup` doesn't exist, the owner creates it from the account's menu, *Add an
+   Organization*, on the free plan for public packages. Then, on its *Members* page, the owner chooses *Enable 2FA
+   Enforcement*.
+   - Who: the owner.
+   - Check: the organization's *Members* page shows two-factor authentication as required, and the owner with the
+     *owner* role.
+3. **The second owner,** once one joins: they turn on two-factor authentication on their own npm user account, as
+   step 1 does, and the owner invites that account to `ncodegroup` with the *owner* role. An organization can have
+   several owners, so neither owner takes over from the other.
+   - Who: the second owner, then the owner.
+   - Check: the organization's *Members* page lists two members with the *owner* role.
+
+## 6. Porkbun: the Account's Settings and Its Second Owner
+
+The settings of NCode Group's Porkbun account, which section 2 opens. Porkbun's settings have no API, so these steps
+set them ([ADR-1008](decisions/1008-split-with-identity-platform.md)). A Porkbun account has one owner; an *Authorized
+User*, another Porkbun account the owner grants access, manages every domain's DNS and renewals but can't push,
+transfer or unlock a domain, change WHOIS privacy or change the account's password or contacts
+([Porkbun](https://kb.porkbun.com/article/242-subaccounts-vs-authorized-users), read 2026-12-31).
+
+1. **The account's sign-in settings.** Under *Account*, *Security and sign-in*: sign-in alerts on, codes for a new
+   device on, and *Require ID verification to recover your account* on, through Porkbun's support, so no emailed or
+   texted code alone can take the account over.
+   - Who: the owner.
+   - Check: the *Security and sign-in* page shows each of the three on.
+2. **Each domain's settings,** for each domain section 2 moves: auto-renew on, the registrar lock on, WHOIS privacy on,
+   API access off, the Cloudflare integration not connected, and Afternic's fast transfer opt-ins off.
+   - Who: the owner.
+   - Check: each domain's *Details* show those settings, and
+     `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited`.
+3. **The second owner,** once one joins: they open a Porkbun account of their own, with a passkey or a hardware
+   security key, and the owner grants it access to NCode Group's account as an *Authorized User*.
+   - Who: the second owner, then the owner.
+   - Check: the account's *Authorized Users* list shows the second owner's account.
+4. **The takeover,** when the second owner has to become the account's owner: the owner changes the account's email to
+   a sub-address of the second owner's recovery mailbox and its phone number to the second owner's; the second owner
+   resets the password, registers their own security key and backup codes, and removes the owner's keys and the
+   owner's *Authorized User* access, if the owner had one. Without the owner, the second owner asks Porkbun's support
+   to hand the account over through its ID verification.
+   - Who: the owner and the second owner, or the second owner and Porkbun's support.
+   - Check: the account's page shows the second owner's email and phone, and its sign-in alerts reach the second
+     owner's mailbox.
+
+## 7. Every Month: The Invoices of the Vendors Without a Budget Alert
+
+A vendor that bills NCode Group but offers no budget alert and no spending limit is listed here, and its invoice is
+read each month ([ADR-1007](decisions/1007-budget-alerts-at-every-billing-vendor.md)).
+
+| Vendor | What it bills |
+| --- | --- |
+| Porkbun | Domain renewals and any purchase on NCode Group's account |
+| Microsoft 365 | The mail tenant's subscriptions |
+
+nuget.org bills nothing, and npm bills nothing for an organization of public packages, so neither is listed.
+
+1. **Read each invoice** in the first week of each month: open the vendor's billing page, and compare each charge with
+   what NCode Group expects, the renewals due that month and the subscriptions it holds.
+   - Who: the owner.
+   - Check: the owner's notes record the month, each vendor's total and that every charge was expected.
+2. **An unexpected charge** is treated as a sign of a compromised account: sign in, review the account's recent
+   sign-ins and its *Authorized Users* or members, change the password, and dispute the charge with the vendor.
+   - Who: the owner.
+   - Check: the owner's notes record what the charge was and what was done.

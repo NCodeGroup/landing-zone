@@ -18,6 +18,8 @@ the contracts it offers. Every document in `docs/` has a line here.
   `decisions/` as its phases land.
 - [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
   request and answering a claim, which the maintainers post word for word.
+- [runbook.md](runbook.md): the numbered manual steps, for the roots' applies and for what no vendor's API does, each
+  with who does it and how to check it.
 
 ## Rules
 
