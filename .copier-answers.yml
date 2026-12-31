@@ -1,16 +1,18 @@
 # Written by Copier; never edit by hand. Change an answer with .template\Update-Project.ps1 -Data.
 _commit: v0.256.0
 _src_path: https://github.com/NCodeGroup/project-template.git
-build_command: ''
+build_command: tofu fmt -check -recursive
 code_review: true
 conduct_contact: ''
 contributions: curated
 license: ''
-project_description: 'NCode Groups landing zone: its accounts at every vendor it uses,
-    as code where the vendors API allows'
+project_description: 'NCode Group''s landing zone: its accounts at every vendor it
+    uses, as code where the vendor''s API allows'
 project_name: landing-zone
+required_checks: validate, Configuration scan
 stack: other
-test_command: ''
+test_command: pwsh -NoProfile -File ./build/tests/tofu-strict.tests.ps1 && pwsh -NoProfile
+    -File ./build/tests/tool-pins.tests.ps1
 uses_node: false
 workflow_tools:
 - claude
