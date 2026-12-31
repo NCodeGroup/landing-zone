@@ -1,0 +1,72 @@
+---
+name: plan-tests
+description: "Plan tests for risky or untested code"
+---
+This command is in parts. Read this file whole first, then each part the list below names, whole, from the `references/` folder beside this file, when its case applies and before you act on that case:
+
+- `references/new-worktree.md`: when you set up the worktree
+- `references/worktree-base.md`: before you read any code, and again right before you write `PLAN.md`
+- `references/plan-format-1.md`: before you write `PLAN.md`
+- `references/plan-format-2.md`: before you write `PLAN.md`
+- `references/plan-format-2-2.md`: before you write `PLAN.md`
+- `references/plan-format-3.md`: before you write `PLAN.md`
+- `references/plan-format-3-2.md`: before you write `PLAN.md`
+- `references/plan-format-4.md`: before you write `PLAN.md`
+- `references/plan-format-5.md`: before you write `PLAN.md`
+- `references/plan-format-6.md`: before you write `PLAN.md`
+- `references/plan-format-7.md`: before you write `PLAN.md`
+- `references/plan-format-8.md`: before you write `PLAN.md`
+- `references/plan-format-9.md`: when the request names an issue
+- `references/plan-format-10.md`: once you have written `PLAN.md`
+- `references/plan-format-11.md`: once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub's GraphQL API is refused
+- `references/template-feedback.md`: before your final reply
+
+## Plan in a worktree of its own
+
+Each plan lives in its own git worktree, so several Copilot sessions, or Copilot and Claude Code sessions, can plan and execute different plans in one clone at once, and the main checkout stays as it is. Executing, re-planning and reviewing this plan later happen in the same worktree. When the task names the plan's folder and says this section is done, as `/run-issues` and `/address-feedback` do, that folder is `<plan folder>`: skip items 1 to 3. Otherwise, when the request names an issue, first read it and make the check that `## When the Request Names an Issue` gives for a sub-issue of an epic: that check reads no code, and a story a `/run-epic` run holds gets no worktree. Then set the worktree up before you read any code, so your research matches the code the executor will change:
+
+The text of this section is in `references/new-worktree.md`: read that part when you set up the worktree.
+
+**Set up the checkout.** A worktree is a fresh checkout, without ignored files such as installed dependencies. If the build or test command needs a setup step first, such as `npm ci`, run it in the worktree and, in a plan, list it under Context for the executor. A worktree lies inside the main checkout, so a tool that looks in the folders above a file for its config can reach the main checkout's, such as Vite looking for the `tsconfig.json` that covers a file, and resolves the packages that config names, such as its `extends`, from the main checkout's `node_modules`, never the worktree's: without them the build fails, such as with `Tsconfig not found astro/tsconfigs/strict`. So when the setup step installs Node.js packages, such as `npm ci`, `pnpm install`, `yarn install` or `bun install`, and the main checkout, the folder that the first `worktree` line of `git worktree list --porcelain` names, is not the worktree and has a `package.json` but no `node_modules` folder, run the same command there too, with the main checkout as its working folder. It adds only ignored files and changes nothing Git tracks; never touch a `node_modules` folder the main checkout already has. When the install fails, go on, and say so in your reply with its error. In a plan, say under Context for the executor that the main checkout's packages were installed, and why. The same walk up reaches the main checkout's `node_modules` for any package the worktree's own lacks, such as one pnpm doesn't hoist to the root, so a build or test that passes in the worktree can fail in CI, such as with `Cannot find module`, when the main checkout's packages were installed another way: by another package manager, from another lock file or on another branch. So a plan that changes the package manager, a lock file or the Node.js dependencies gets a step, after the steps that change them and before its changelog step, or, in a plan with none, after the last step that changes a file, that changes no file (`- Files: none`) and whose Done-when proves them outside the main checkout: it clones the plan's branch into a new folder under the folder `[IO.Path]::GetTempPath()` names, with `git clone --quiet --branch <plan branch> <main checkout> <folder>`, where `<main checkout>` is `Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir)`, with one `Split-Path`, never the formula for a sibling repository, whose two name the folder that holds the main checkout, runs the install, the build and the tests there, and deletes the folder. Those tests are the ones the plan adds or changes and each test folder or project that reads a changed dependency, never the project's full test command when that runs past the Done-when's time limit. Name that step under Gotchas, with how long its commands run and which tests it runs.
+
+From here on, `<plan folder>` is the repository root: read, write and run commands only there, never in the main checkout, except the install **Set up the checkout** runs there. A Copilot session can't change the folder its shell starts in, so start every command with `Set-Location -LiteralPath '<plan folder>';`, give file tools absolute paths under `<plan folder>`, and search with `git -C '<plan folder>' grep` or by path, because a workspace search skips the ignored `.claude/worktrees/`. The commands here are PowerShell 7. Where the session's shell is bash, start with `cd '<plan folder>' &&` instead, run a plain `git`, `gh`, `node` or `pwsh -File` command as it is, and any other from a new `.ps1` file in the temporary folder, `pwsh -NoProfile -File <file>`. `Set-Location` moves PowerShell's location, not the process's current folder, which stays where the session started, such as the main checkout. A .NET method, such as `[IO.File]::ReadAllText`, `[IO.File]::WriteAllText`, `[IO.Directory]::GetFiles` or `[IO.Path]::GetFullPath`, resolves a relative path against the process's folder, so a script that passes it one reads or writes the main checkout instead. Never pass a relative path to a .NET method: use PowerShell's own commands, such as `Get-Content -LiteralPath`, `Set-Content -LiteralPath` and `Get-ChildItem`, or make the path absolute first, with `Join-Path (Get-Location) <path>` or `$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath('<path>')`. A rewrite of a file keeps its line endings, such as the LF of `PLAN.md`: edit it with your edit tool, or write one string whose lines are joined with a line feed, `[char]10`, with `Set-Content -NoNewline`, never its lines read with `Get-Content` and written back with `Set-Content`, which joins them with the platform's newline, CRLF on Windows. When you delegate to a subagent, give it `<plan folder>` and these rules, and tell it to work only there.
+
+Once the worktree exists and the first sync below has run, compare this command's own files in it, the command file and each part its list of parts names, at the same paths under the worktree, with the copies you read so far, such as with `git diff --no-index --quiet -- <copy you read> <worktree copy>`. When any differ, read the worktree's copies again, whole, follow them from then on, and say in your reply that the session's copy differed.
+
+The text of this section is in `references/worktree-base.md`: read that part before you read any code, and again right before you write `PLAN.md`.
+
+`PLAN.md` stays untracked in the worktree and is never committed or pushed. After writing it, unless the task says to make no `Plan:` commit, as `/address-feedback` does, run `git commit --allow-empty -m "Plan: <the plan's title>"` in `<plan folder>`. When the worktree's branch already holds commits that aren't on the default branch, such as a `Record decision:` commit an analysis made there, list them under Context for the executor, so the review counts them as the plan's work. End your reply with the worktree's name, folder and branch, and how to continue: `/orchestrate-plan <name>` from a session in the main checkout, or `/orchestrate-plan` from a session opened in `<plan folder>`, such as `copilot` started there or a VS Code window on that folder.
+
+## Task
+
+Plan tests for:
+
+the request given after the command name
+
+1. Map the public behavior of the area: entry points, inputs, outputs, side effects and error paths.
+2. Find what existing tests cover and what they miss. Rank the gaps by risk: complex logic, past bugs (check `git log` for fixes in these files), data-loss or security paths, boundary values.
+3. Choose the test level for each gap (unit or integration), using the project's existing framework, fixtures, helpers and naming.
+4. For each test, state the scenario and the exact expected result, precisely enough to write without seeing this conversation.
+5. Group the tests into steps of one test file each; each step's Done-when runs that file.
+6. If a test would fail because the code is wrong, don't plan a fix — list it under Review checklist as a suspected bug. A new fuzz target is the exception where the project's CI runs it, since CI stays red while a defect it finds is there: run the target while you plan, for as long as one CI run does. When it finds a defect, plan the fix in this plan, in steps before the one that adds the target, with the failing input kept as a regression test that fails without the fix. When the fix doesn't fit this plan, such as one that needs a design of its own, leave the target out, and list under `## Follow-ups` the defect with its failing input, and the target, which waits for that fix. Record under Decisions which you chose and why. When you can't run the target here, say so under Decisions, and have the step that adds it run it for as long as CI does and escalate with the failing input when it finds a defect.
+
+The text of this section is in `references/plan-format-1.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-2.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-2-2.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-3.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-3-2.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-4.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-5.md`: read that part before you write `PLAN.md`.
+The text of this section is in `references/plan-format-6.md`: read that part before you write `PLAN.md`.
+
+The text of this section is in `references/plan-format-7.md`: read that part before you write `PLAN.md`.
+
+The text of this section is in `references/plan-format-8.md`: read that part before you write `PLAN.md`.
+
+The text of this section is in `references/plan-format-9.md`: read that part when the request names an issue.
+
+The text of this section is in `references/plan-format-10.md`: read that part once you have written `PLAN.md`.
+
+The text of this section is in `references/plan-format-11.md`: read that part once you have written `PLAN.md`, and whenever a `gh` command fails because GitHub's GraphQL API is refused.
+
+The text of this section is in `references/template-feedback.md`: read that part before your final reply.
