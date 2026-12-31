@@ -33,8 +33,8 @@ Not written yet.
 
 [//]: # "Maintainers: add the tests and the coverage the project keeps."
 
-- **Gate:** The project has no build or test command yet, so CI runs none; once `CONTRIBUTING.md` names them, CI runs
-  them on every pull request.
+- **Gate:** CI runs the build and test commands `CONTRIBUTING.md` names on every pull request, and the `validate`
+  workflow runs the OpenTofu checks and the configuration scan; the merge gate requires both.
 - **Static analysis:** with `.github/workflows/codeql.yml`, which runs CodeQL on every pull request, a fork's too, or
   else CodeQL's default setup configured and analyzing at least one language, the repository ruleset blocks a pull
   request that adds a CodeQL alert at warning level or above, or a security alert of any severity
