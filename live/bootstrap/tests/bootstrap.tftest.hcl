@@ -76,6 +76,64 @@ run "audit_root_email_is_a_sub_address" {
   expect_failures = [var.audit_root_email]
 }
 
+run "management_account_id_is_an_account_id" {
+  command = plan
+
+  variables {
+    management_account_id = "11111111111"
+  }
+
+  expect_failures = [var.management_account_id]
+}
+
+run "aws_region_is_a_region_code" {
+  command = plan
+
+  variables {
+    aws_region = "us-west-2a"
+  }
+
+  expect_failures = [var.aws_region]
+}
+
+run "organization_id_is_an_organizations_id" {
+  command = plan
+
+  variables {
+    organization_id = "o-short"
+  }
+
+  expect_failures = [var.organization_id]
+}
+
+run "audit_account_id_is_an_account_id" {
+  command = plan
+
+  variables {
+    audit_account_id = "22222222222"
+  }
+
+  expect_failures = [var.audit_account_id]
+}
+
+run "state_passphrase_of_31_characters_is_too_short" {
+  command = plan
+
+  variables {
+    state_passphrase = "0123456789012345678901234567890"
+  }
+
+  expect_failures = [var.state_passphrase]
+}
+
+run "state_passphrase_of_32_characters_is_enough" {
+  command = plan
+
+  variables {
+    state_passphrase = "01234567890123456789012345678901"
+  }
+}
+
 run "state_bucket" {
   command = plan
 
