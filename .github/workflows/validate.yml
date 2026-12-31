@@ -68,17 +68,12 @@ jobs:
       # Identity ADR-1132 encrypts state and plans client-side: each root's encryption block sets enforced = true in
       # both its state and its plan block, so OpenTofu refuses to write either unencrypted.
       - name: Live roots enforce state and plan encryption
+        shell: pwsh
         run: |
-          status=0
-          for dir in live/*/; do
-            [ -d "$dir" ] || continue
-            count=$(cat "$dir"*.tf 2>/dev/null | grep -cE '^\s*enforced\s*=\s*true\s*$' || true)
-            if [ "$count" -lt 2 ]; then
-              echo "::error::${dir%/} must enforce the encryption of both its state and its plans"
-              status=1
-            fi
-          done
-          exit $status
+          ./build/tests/encryption-enforced.tests.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build/Test-EncryptionEnforced.ps1
+          exit $LASTEXITCODE
 
       - name: Live roots
         shell: pwsh

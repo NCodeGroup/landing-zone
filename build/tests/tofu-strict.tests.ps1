@@ -35,7 +35,7 @@ function Test-Strict([string]$Name, [int]$Expected, [bool]$Warned, [string]$Dir,
         $problem = 'tofu init failed before the command under test'
     }
     else {
-        $out = & $strict "-chdir=$Dir" @TofuArgs *>&1 | Out-String
+        $out = & pwsh -NoProfile -File $strict "-chdir=$Dir" @TofuArgs 2>&1 | Out-String
         $actual = $LASTEXITCODE
         if ($actual -ne $Expected) {
             $problem = "exit $actual, expected $Expected"

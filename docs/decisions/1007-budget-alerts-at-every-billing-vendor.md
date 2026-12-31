@@ -19,8 +19,8 @@ bootstrap root creates a monthly budget alert for the platform's AWS account.
    Group expects to stay free, such as OCI for the lab, alerts at the first dollar.
 2. Where a vendor offers a hard spending limit, as GitHub does for Actions and Packages, it is set to the amount the
    landing zone sets, which is zero where the use is expected to stay free.
-3. AWS has one budget in the management account, over the whole organization, which takes the place of the platform
-   account's own monthly budget alert.
+3. AWS has one budget, in the management account, over the whole organization. No member account has a budget of its
+   own.
 4. Every alert goes to a sub-address of the owner's recovery mailbox, off NCode Group's domains, as owner logins do
    ([ADR-1003](1003-owner-logins-use-recovery-sub-addresses.md)).
 5. A vendor that offers none of these is listed in the runbook, whose monthly step reads its invoice.
@@ -36,7 +36,8 @@ bootstrap root creates a monthly budget alert for the platform's AWS account.
 ## Consequences
 
 - A cost spike at any vendor reaches the owner within the vendor's alerting delay.
-- The platform's bootstrap root stops owning the AWS budget, as the split with `identity-platform` says.
+- The management account owns the AWS budget, and the platform's bootstrap root holds none, as the split with
+  `identity-platform` says.
 - Each vendor added gets its budget before a product builds on it.
 
 ## References

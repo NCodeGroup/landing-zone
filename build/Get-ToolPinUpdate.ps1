@@ -13,7 +13,9 @@
 
     It prints one line per tool, writes a table to the job summary when `GITHUB_STEP_SUMMARY` is set, and writes a
     workflow warning for each pin that is behind and each release list it can't read. It exits 0 either way, so the
-    weekly `tool-pins` workflow never marks `main` broken when upstream releases. Dot-sourced, as
+    weekly `tool-pins` workflow never marks `main` broken when upstream releases. It is PowerShell, not Node.js, because
+    it is glue around `gh api` and the pin files, and the repository's other scripts are PowerShell (ADR-0021 of the
+    template). Dot-sourced, as
     `build/tests/tool-pins.tests.ps1` does, it only defines its functions.
 .EXAMPLE
     pwsh -NoProfile -File build/Get-ToolPinUpdate.ps1
@@ -92,6 +94,7 @@ function Compare-ToolPin([pscustomobject]$Pin, [object]$Newest) {
 # read again without a token, as anyone may read a public repository's, under the lower unauthenticated rate limit.
 # ConvertFrom-Json reads each published_at as a UTC DateTime, which Select-NewestRelease casts to a DateTimeOffset, so
 # the script runs on every PowerShell 7: its -DateKind parameter, which would keep the date a string, needs 7.5.
+# The endpoint lists releases newest first, and one page of 50 is far more than the cooldown's days of releases.
 function Get-GitHubRelease([string]$Repository) {
     $PSNativeCommandUseErrorActionPreference = $false
     $json = gh api "repos/$Repository/releases?per_page=50"
@@ -120,7 +123,8 @@ function Invoke-ToolPinCheck([string]$Root, [int]$CooldownDays) {
             Compare-ToolPin $pin $newest
         }
         catch {
-            Write-Host "::warning title=Tool pin not checked::$($pin.Name): $($_.Exception.Message)"
+            $message = ($_.Exception.Message -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A')
+            Write-Host "::warning title=Tool pin not checked::$($pin.Name): $message"
             Compare-ToolPin $pin $null
         }
     }

@@ -21,7 +21,7 @@ Run from the repository root in PowerShell 7.6 or later:
 | Build | `tofu fmt -check -recursive` |
 | Test | `pwsh -NoProfile -File ./build/tests/tofu-strict.tests.ps1 && pwsh -NoProfile -File ./build/tests/tool-pins.tests.ps1` |
 
-Both need OpenTofu, which [tenv](https://github.com/tofuutils/tenv) installs at the version `.opentofu-version` pins: run `tenv tofu install` once in the clone. The pre-commit hooks run gitleaks, `tofu fmt` and terraform-docs on every commit: install those tools and [pre-commit](https://pre-commit.com/), then run `pre-commit install` once, as [CONTRIBUTING.md](CONTRIBUTING.md) says. The `validate` workflow runs the OpenTofu checks and the Trivy configuration scan that [.github/instructions/opentofu.instructions.md](.github/instructions/opentofu.instructions.md) lists.
+Both need OpenTofu, which [tenv](https://github.com/tofuutils/tenv) installs at the version `.opentofu-version` pins: run `tenv tofu install` once in the clone. The pre-commit hooks run gitleaks on every commit, `tofu fmt` when `.tf` or `.tftest.hcl` files are staged, terraform-docs when files under `live/` are staged, and the commit-message check on every commit: install those tools and [pre-commit](https://pre-commit.com/), then run `pre-commit install` once, as [CONTRIBUTING.md](CONTRIBUTING.md) says. The `validate` workflow runs the OpenTofu checks and the Trivy configuration scan that [.github/instructions/opentofu.instructions.md](.github/instructions/opentofu.instructions.md) lists.
 
 ## AI-Assisted Workflow
 

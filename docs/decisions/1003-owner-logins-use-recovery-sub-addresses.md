@@ -14,8 +14,10 @@ address points at both.
 
 ## Decision
 
-1. Each AWS account's root email is a sub-address of the owner's recovery mailbox, such as
-   `<mailbox>+<account>@<domain>`. It is unique to that account, never at one of NCode Group's or the platform's
+1. Each AWS account's root email is the sub-address of the owner's recovery mailbox named for the account,
+   `<mailbox>+<account name>@<domain>`, the management account's included, with the account names
+   [ADR-1006](1006-aws-accounts-and-service-control-policies.md) sets, such as `<mailbox>+ncode-audit@<domain>`. It is
+   unique to that account, never at one of NCode Group's or the platform's
    domains, and never an address another service uses as a login.
 2. The same rule holds for the owner account at every vendor the landing zone covers: the registrar, the DNS provider,
    the clouds, Grafana Cloud, nuget.org, npm, the mail provider and the OpenID Foundation. Each gets a sub-address of

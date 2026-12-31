@@ -12,7 +12,7 @@ A GitHub Codespace or a dev container has Git and PowerShell 7: [.devcontainer/d
 
 ## Set Up
 
-Once in each clone, run `tenv tofu install`, which installs the OpenTofu version `.opentofu-version` pins, and `pre-commit install`, whose hooks run gitleaks, `tofu fmt` and terraform-docs on every commit. Leave `core.hooksPath` unset: pre-commit refuses to install while it is set, so `.githooks/commit-msg`, which checks each commit's first line, doesn't run here, and review checks that line instead. `.githooks/pre-push` refuses a push to the default branch only when the Landing section of `AGENTS.md` says `protect: hook`, which it doesn't.
+Once in each clone, run `tenv tofu install`, which installs the OpenTofu version `.opentofu-version` pins, and `pre-commit install`, which installs the pre-commit and commit-msg hooks: gitleaks runs on every commit, `tofu fmt` when `.tf` or `.tftest.hcl` files are staged, terraform-docs when files under `live/` are staged, and `.githooks/commit-msg`, which checks each commit's first line, on every commit. Leave `core.hooksPath` unset: pre-commit refuses to install while it is set, and runs `.githooks/commit-msg` itself. `.githooks/pre-push` refuses a push to the default branch only when the Landing section of `AGENTS.md` says `protect: hook`, which it doesn't.
 
 ## Build and Test
 

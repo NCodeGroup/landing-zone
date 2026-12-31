@@ -9,25 +9,29 @@
 [ADR-1002](1002-an-aws-organization-of-its-own.md) gives NCode Group an AWS organization whose management account runs
 no workload. The hosted platform's AWS account holds its state, backups and secrets for both production and the lab,
 whose clusters run at other vendors. The Identity repository's
-[Identity#751](https://github.com/NCodeGroup/Identity/issues/751) names the platform's AWS resources for its domain,
-such as `ncodeid-platform`. The lab host gets its KMS root key through an IAM Roles Anywhere trust anchor made by hand
+[Identity#751](https://github.com/NCodeGroup/Identity/issues/751) names the platform's AWS resources for its domain
+with a prefix of their own, which stays inside the account. The lab host gets its KMS root key through an IAM Roles Anywhere trust anchor made by hand
 ([Identity#1351](https://github.com/NCodeGroup/Identity/issues/1351)), which relies on no pipeline role being able to
-make another. Service control policies bound every member account, never the management account. Costs, read
-2026-12-31: an AWS account costs nothing of its own; CloudTrail delivers the first copy of management events to S3 at
-no charge, and a further copy costs $2.00 per 100,000 events; a KMS key costs about $1 a month.
+make another. [Service control policies](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html)
+bound every member account, never the management account. Costs, read 2026-12-31: an AWS account costs nothing of its
+own; CloudTrail delivers the first copy of management events to S3 at no charge, and a further copy costs $2.00 per
+100,000 events ([CloudTrail pricing](https://aws.amazon.com/cloudtrail/pricing/)); a KMS key costs about $1 a month.
 
 ## Decision
 
-1. **Management account:** the organization, its service control policies, billing and the organization's budget, and
+1. **Names:** every account is named `<organization>-<purpose>`, and its IAM account alias is the same name. Each
+   account's root email is the recovery mailbox's sub-address named for the account, `<mailbox>+<account name>@<domain>`,
+   as [ADR-1003](1003-owner-logins-use-recovery-sub-addresses.md) says, the management account's included. The names
+   follow the organization, never a product's resource prefix, so the resources inside an account can keep that prefix.
+2. **Management account:** `ncode-mgmt`: the organization, its service control policies, billing and the organization's budget, and
    IAM Identity Center. It runs no workload, and its root user is the break-glass access.
-2. **Audit account:** holds the organization's CloudTrail trail, of every account's management events in every
+3. **Audit account:** `ncode-audit`: holds the organization's CloudTrail trail, of every account's management events in every
    Region, delivered once to a bucket only CloudTrail writes, and the landing zone's own OpenTofu state. No workload
    and no pipeline writes to it.
-3. **Platform account:** the platform's existing account, moved in by direct transfer and named `ncodeid-platform`,
-   as Identity#751 names the platform's resources. It holds both production's and the lab's state, backups and
-   secrets, since neither runs compute in AWS. Production and the lab each get an account of their own once either
-   runs a workload in AWS.
-4. **Service control policies,** attached to every member account:
+4. **Platform account:** `ncode-identity`: the platform's existing account, moved in by direct transfer. It holds both
+   production's and the lab's state, backups and secrets, since neither runs compute in AWS. Production and the lab
+   each get an account of their own, `ncode-identity-prod` and `ncode-identity-lab`, once either runs a workload in AWS.
+5. **Service control policies,** attached to every member account:
    - deny leaving the organization;
    - deny the root user every action;
    - deny stopping, deleting or changing the organization's trail and its bucket;
