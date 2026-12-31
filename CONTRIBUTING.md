@@ -7,21 +7,21 @@ Issues and discussion are welcome, and code is by invitation while the design se
 A GitHub Codespace or a dev container has Git and PowerShell 7: [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them when it is created. Without one, install:
 
 - Git, and PowerShell 7.6 or later (`pwsh`), in which every command here runs from the repository root.
-- The tools the build and test commands below run.
+- OpenTofu through [tenv](https://github.com/tofuutils/tenv), which the build and test commands below run, and terraform-docs, Trivy, gitleaks and pre-commit, which the pre-commit hooks and the `validate` workflow's checks run, at the versions `.terraform-docs-version`, `.trivy-version` and `.pre-commit-config.yaml` pin.
 - On Windows, `git config --global core.longpaths true`, once: a plan's worktree under `.claude/worktrees/` can pass Windows' 260-character path limit.
 
 ## Set Up
 
-Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.githooks/commit-msg`, which checks each commit's first line, and `.githooks/pre-push`, which refuses a push to the default branch when the Landing section of `AGENTS.md` says `protect: hook`. When the clone already runs another tool's hooks, such as pre-commit, leave its hooks path alone.
+Once in each clone, run `tenv tofu install`, which installs the OpenTofu version `.opentofu-version` pins, and `pre-commit install`, whose hooks run gitleaks, `tofu fmt` and terraform-docs on every commit. Leave `core.hooksPath` unset: pre-commit refuses to install while it is set, so `.githooks/commit-msg`, which checks each commit's first line, doesn't run here, and review checks that line instead. `.githooks/pre-push` refuses a push to the default branch only when the Landing section of `AGENTS.md` says `protect: hook`, which it doesn't.
 
 ## Build and Test
 
 | Task | Command |
 | --- | --- |
-| Build | none |
-| Test | none yet |
+| Build | `tofu fmt -check -recursive` |
+| Test | `pwsh -NoProfile -File ./build/tests/tofu-strict.tests.ps1 && pwsh -NoProfile -File ./build/tests/tool-pins.tests.ps1` |
 
-There are no commands yet. When the project gets them, add them here, under Commands in `AGENTS.md`, and to CI.
+CI runs both on every pull request, and the `validate` workflow runs the OpenTofu checks that [.github/instructions/opentofu.instructions.md](.github/instructions/opentofu.instructions.md) lists. To change a command, set its `build_command` or `test_command` answer with `./.template/Update-Project.ps1 -Data`, which renders it into CI, and change it here and under Commands in `AGENTS.md`.
 
 ## Make a Change
 
