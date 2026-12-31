@@ -246,3 +246,100 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
   accounts' roles swapped. Its nameservers don't change either way.
   - Who: the owner.
   - Check: the personal account lists the domain again, and its nameservers and DS records match step 5's notes.
+
+## 3. Cloudflare: NCode Group's Own Account and the Move of Its Zones
+
+NCode Group's zones, `ncode.io` and `nidentity.io`, move from the personal Cloudflare account that holds them into an
+account of NCode Group's own, at no cost ([ADR-1004](decisions/1004-vendor-accounts-are-ncode-groups-own.md)).
+Cloudflare moves a zone by adding it to the receiving account and pointing the registrar's nameservers at that
+account's pair: DNSSEC comes off first, the DNS records are exported and imported, certificates are issued again, and
+the old account marks its zone *Moved Away*, then *Deleted* seven days later
+([Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/move-domain/), read 2026-12-31). Both
+accounts answer with the same records while the nameservers change, so the move interrupts neither zone's DNS; only
+DNSSEC is off, for a few hours. Every other zone of the personal account stays there.
+
+These reach the personal account and follow the zones:
+
+- `NCodeGroup/identity-platform`'s `live/bootstrap` root names the account by its `cloudflare_account_id` and holds
+  `nidentity.io`'s zone, its DNSSEC, CAA and DMARC records and the scoped API tokens it mints for CI, which it stores
+  in AWS SSM.
+- Its `live/global` root holds `nidentity.io`'s Email Routing: its settings, its destination address and its rules.
+- The short-lived bootstrap token the platform's runbook makes for each of its applies.
+- Any other API token, Email Routing rule, redirect rule or Worker route of the personal account that names either
+  zone, which step 3 lists.
+
+The platform's zone, records, DNSSEC and tokens stay in the platform's repository, which re-points its roots at the
+new account in a change of its own.
+
+### Open the Account
+
+1. **Sign up** at Cloudflare with the login email `<mailbox>+cloudflare@<domain>`, on the Free plan, which needs no
+   payment method.
+   - Who: the owner.
+   - Check: the owner signs in to the new account, and its profile shows the sub-address as its email.
+2. **Secure the sign-in.** Under *My Profile*, *Authentication*, add a hardware security key or a passkey as the
+   two-factor method, and keep the backup codes offline. The second owner's login is a member of their own, added by
+   the account's members as code, never this login.
+   - Who: the owner.
+   - Check: signing in again asks for the security key, and the backup codes are in the offline store.
+
+### Prepare the Move
+
+3. **List what reaches each zone** in the personal account: its API tokens, account-owned and user-owned, its Email
+   Routing rules and destination addresses, its redirect and page rules, its Worker routes and its subscriptions. Keep
+   the list in the password manager's notes.
+   - Who: the owner.
+   - Check: the notes have a line for each item the personal account's dashboard shows for `ncode.io` and
+     `nidentity.io`.
+4. **Export each zone's DNS records** from the personal account's *DNS*, *Records*, *Import and Export*, and keep the
+   two files outside every clone.
+   - Who: the owner.
+   - Check: each file holds as many records as the zone's *DNS* page lists.
+5. **Turn DNSSEC off.** At NCode Group's Porkbun account, delete each zone's DS records; wait at least two hours,
+   twice the one-hour TTL of a DS record in `.io` (read 2026-12-31); then disable DNSSEC in each zone of the personal
+   account.
+   - Who: the owner.
+   - Check: `nslookup -type=DS <zone> 1.1.1.1` finds no DS record, and each zone's *DNSSEC* page in the personal
+     account reads *Disabled*.
+
+### Move Each Zone
+
+6. **Add `ncode.io` to the new account** on the Free plan, and import step 4's file for it instead of the records
+   Cloudflare finds by scanning. Copy the zone's settings, rules and Email Routing that step 3 listed.
+   - Who: the owner.
+   - Check: the new zone's records match step 4's file, record for record, and it is *Pending*.
+7. **Add `nidentity.io` to the new account** through the platform's repository: its owner applies the change that
+   points its roots' `cloudflare_account_id` at the new account, which creates the zone, its records, its Email
+   Routing and its CI tokens there.
+   - Who: the owner, through the platform repository's own change.
+   - Check: the new zone is *Pending* and its records match step 4's file for `nidentity.io`.
+8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: at NCode Group's Porkbun
+   account, replace the zone's nameservers with the pair the new account assigns it, then choose *Re-check now* on the
+   zone's *Overview*.
+   - Who: the owner.
+   - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the new pair, and the zone reads *Active* in the new account and
+     *Moved Away* in the personal one.
+9. **Check the certificates.** Cloudflare issues a zone's edge certificates again in the new account once the zone is
+   active.
+   - Who: the owner.
+   - Check: each host of the zone that served HTTPS before the move answers with a valid certificate, such as
+     `Invoke-WebRequest https://<host> -Method Head` without an error.
+10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows at NCode Group's Porkbun
+    account.
+    - Who: the owner.
+    - Check: `nslookup -type=DS <zone> 1.1.1.1` prints the new DS record, and the zone's *DNSSEC* page reads *Active*.
+11. **Retire what reached the old zones:** revoke each API token step 3 listed that names them, the platform's CI
+    tokens included once the platform's roots have minted their replacements, and cancel any add-on or subscription
+    on the old zones.
+    - Who: the owner.
+    - Check: the personal account's *API Tokens* page lists no token that names either zone, and the platform's next
+      CI run passes with the new tokens.
+
+### Rollback
+
+- Before step 8, delete the zone from the new account: nothing points at it yet.
+- After step 8, and within the seven days the old zone stays *Moved Away*, put the personal account's nameserver pair
+  back at Porkbun, choose *Re-check now* on the old zone, and turn its DNSSEC on again with step 10, in the personal
+  account.
+  - Who: the owner.
+  - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the personal account's pair, and the old zone reads *Active*.
