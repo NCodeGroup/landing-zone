@@ -79,3 +79,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1005](./1005-vendor-sign-in-and-second-owners.md) | People sign in to each vendor with its own login and a passkey, and a second owner gets a login of their own | Accepted |
 | [1006](./1006-aws-accounts-and-service-control-policies.md) | NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies | Accepted |
 | [1007](./1007-budget-alerts-at-every-billing-vendor.md) | Every vendor that can bill NCode Group has a budget alert, sent to the owner's recovery mailbox | Accepted |
+| [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted |
