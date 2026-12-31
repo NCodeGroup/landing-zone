@@ -71,3 +71,4 @@ records are indexed in [project-template/](project-template/README.md).
 
 | ADR | Decision | Status |
 | --- | --- | --- |
+| [1000](./1000-the-landing-zone-covers-every-vendor.md) | The landing zone is NCode Group's account layer at every vendor, as code where the vendor's API allows | Accepted |
