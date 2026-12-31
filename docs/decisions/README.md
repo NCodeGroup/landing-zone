@@ -76,3 +76,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1002](./1002-an-aws-organization-of-its-own.md) | NCode Group has an AWS organization of its own, whose management account runs no workload | Accepted |
 | [1003](./1003-owner-logins-use-recovery-sub-addresses.md) | Each owner account signs in with a unique sub-address of the owner's recovery mailbox | Accepted |
 | [1004](./1004-vendor-accounts-are-ncode-groups-own.md) | NCode Group's vendor accounts are its own, never shared with its operator's personal use | Accepted |
+| [1005](./1005-vendor-sign-in-and-second-owners.md) | People sign in to each vendor with its own login and a passkey, and a second owner gets a login of their own | Accepted |
