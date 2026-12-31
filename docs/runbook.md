@@ -173,8 +173,8 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
 - A failed apply before the move leaves the local state as the last apply wrote it: correct the cause and run the same
   step again.
-- A failed move leaves the local state in place: create the override file of step 7 again, run `tofu init
-  -reconfigure`, check that `tofu plan` reports no changes, and try step 10 again.
+- A failed move leaves the local state in place: create the override file of step 7 again, run `tofu init -reconfigure`,
+  check that `tofu plan` reports no changes, and try step 10 again.
 - After the move, a bad apply is undone by restoring the state object's previous version: the bucket keeps each
   earlier version for 90 days.
 

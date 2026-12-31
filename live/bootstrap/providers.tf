@@ -10,7 +10,8 @@ provider "aws" {
 }
 
 # The audit account, through the role AWS Organizations creates in each account it creates. Its ID is known once the
-# account exists, so the runbook's first apply targets the organization and the account alone.
+# account exists, so the runbook's first apply targets the organization, the account and the management account's
+# alias, and its second the rest.
 provider "aws" {
   alias               = "audit"
   region              = var.aws_region
