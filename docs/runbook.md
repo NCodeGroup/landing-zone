@@ -343,3 +343,102 @@ new account in a change of its own.
   account.
   - Who: the owner.
   - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the personal account's pair, and the old zone reads *Active*.
+
+## 4. nuget.org: the `NCode` Account
+
+The `NCode` account on nuget.org holds the `NCode` package ID prefix and owns NCode Group's packages. A nuget.org
+organization has one or more administrators, each a member signed in with an account of their own; a user account can
+be transformed into an organization, which can't be undone
+([nuget.org](https://learn.microsoft.com/en-us/nuget/nuget-org/organizations-on-nuget-org), read 2026-12-31).
+nuget.org signs people in with a Microsoft account and requires two-factor authentication on every account.
+
+1. **The owner's own sign-in.** The owner signs in to nuget.org with a user account of their own, through a Microsoft
+   account that has a passkey or a hardware security key, and keeps its recovery code offline.
+   - Who: the owner.
+   - Check: the Microsoft account's security page lists the passkey or the key.
+2. **`NCode` as an organization.** When `NCode` is a user account, transform it into an organization from *Manage
+   Organizations*, *Transform your account to an organization*, naming the owner's own user account as its
+   administrator. Set the organization's email to `<mailbox>+nuget@<domain>`.
+   - Who: the owner.
+   - Check: *Manage Organizations* lists `NCode` as an organization with the owner as its administrator, and the
+     `NCode` profile still lists NCode Group's packages.
+3. **The second owner,** once one joins: they sign in to nuget.org with a user account of their own, as step 1 does,
+   and the owner adds that account to `NCode` as an *Administrator* by its user name. An organization can have several
+   administrators, so neither owner takes over from the other.
+   - Who: the second owner, then the owner.
+   - Check: the organization's members page lists two administrators.
+
+## 5. npm: the `@ncodegroup` Scope
+
+The `ncodegroup` organization on npm owns the `@ncodegroup` scope. Its owners are each an npm user account of their
+own; npm's two-factor authentication takes a security key, which can be a passkey such as Touch ID or Windows Hello,
+and an organization's owner can require it of every member
+([npm](https://docs.npmjs.com/requiring-two-factor-authentication-in-your-organization), read 2026-12-31).
+
+1. **The owner's own sign-in.** The owner's npm user account, with the email `<mailbox>+npm@<domain>`, turns on
+   two-factor authentication with a security key, and keeps its recovery codes offline.
+   - Who: the owner.
+   - Check: the account's settings page shows two-factor authentication enabled with a security key.
+2. **The organization.** When `ncodegroup` doesn't exist, the owner creates it from the account's menu, *Add an
+   Organization*, on the free plan for public packages. Then, on its *Members* page, the owner chooses *Enable 2FA
+   Enforcement*.
+   - Who: the owner.
+   - Check: the organization's *Members* page shows two-factor authentication as required, and the owner with the
+     *owner* role.
+3. **The second owner,** once one joins: they turn on two-factor authentication on their own npm user account, as
+   step 1 does, and the owner invites that account to `ncodegroup` with the *owner* role. An organization can have
+   several owners, so neither owner takes over from the other.
+   - Who: the second owner, then the owner.
+   - Check: the organization's *Members* page lists two members with the *owner* role.
+
+## 6. Porkbun: the Account's Settings and Its Second Owner
+
+The settings of NCode Group's Porkbun account, which section 2 opens. Porkbun's settings have no API, so these steps
+set them ([ADR-1008](decisions/1008-split-with-identity-platform.md)). A Porkbun account has one owner; an *Authorized
+User*, another Porkbun account the owner grants access, manages every domain's DNS and renewals but can't push,
+transfer or unlock a domain, change WHOIS privacy or change the account's password or contacts
+([Porkbun](https://kb.porkbun.com/article/242-subaccounts-vs-authorized-users), read 2026-12-31).
+
+1. **The account's sign-in settings.** Under *Account*, *Security and sign-in*: sign-in alerts on, codes for a new
+   device on, and *Require ID verification to recover your account* on, through Porkbun's support, so no emailed or
+   texted code alone can take the account over.
+   - Who: the owner.
+   - Check: the *Security and sign-in* page shows each of the three on.
+2. **Each domain's settings,** for each domain section 2 moves: auto-renew on, the registrar lock on, WHOIS privacy on,
+   API access off, the Cloudflare integration not connected, and Afternic's fast transfer opt-ins off.
+   - Who: the owner.
+   - Check: each domain's *Details* show those settings, and
+     `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited`.
+3. **The second owner,** once one joins: they open a Porkbun account of their own, with a passkey or a hardware
+   security key, and the owner grants it access to NCode Group's account as an *Authorized User*.
+   - Who: the second owner, then the owner.
+   - Check: the account's *Authorized Users* list shows the second owner's account.
+4. **The takeover,** when the second owner has to become the account's owner: the owner changes the account's email to
+   a sub-address of the second owner's recovery mailbox and its phone number to the second owner's; the second owner
+   resets the password, registers their own security key and backup codes, and removes the owner's keys and the
+   owner's *Authorized User* access, if the owner had one. Without the owner, the second owner asks Porkbun's support
+   to hand the account over through its ID verification.
+   - Who: the owner and the second owner, or the second owner and Porkbun's support.
+   - Check: the account's page shows the second owner's email and phone, and its sign-in alerts reach the second
+     owner's mailbox.
+
+## 7. Every Month: The Invoices of the Vendors Without a Budget Alert
+
+A vendor that bills NCode Group but offers no budget alert and no spending limit is listed here, and its invoice is
+read each month ([ADR-1007](decisions/1007-budget-alerts-at-every-billing-vendor.md)).
+
+| Vendor | What it bills |
+| --- | --- |
+| Porkbun | Domain renewals and any purchase on NCode Group's account |
+| Microsoft 365 | The mail tenant's subscriptions |
+
+nuget.org bills nothing, and npm bills nothing for an organization of public packages, so neither is listed.
+
+1. **Read each invoice** in the first week of each month: open the vendor's billing page, and compare each charge with
+   what NCode Group expects, the renewals due that month and the subscriptions it holds.
+   - Who: the owner.
+   - Check: the owner's notes record the month, each vendor's total and that every charge was expected.
+2. **An unexpected charge** is treated as a sign of a compromised account: sign in, review the account's recent
+   sign-ins and its *Authorized Users* or members, change the password, and dispute the charge with the vendor.
+   - Who: the owner.
+   - Check: the owner's notes record what the charge was and what was done.
