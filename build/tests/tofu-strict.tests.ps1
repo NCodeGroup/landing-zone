@@ -1,4 +1,7 @@
 #!/usr/bin/env pwsh
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
 #requires -version 7
 # Tests build/tofu-strict.ps1: a warning from init, validate or test fails it and is reported, a clean run passes, and
 # an error still fails it without a warning being reported. Needs tofu on PATH; the fixtures use no providers, so

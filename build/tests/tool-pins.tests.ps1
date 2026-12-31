@@ -1,4 +1,7 @@
 #!/usr/bin/env pwsh
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
 #requires -version 7
 # Tests build/Get-ToolPinUpdate.ps1's functions: which pins it reads, which release counts as the newest past the
 # cooldown, how a pin compares with it, and how a release list is read when gh api is refused. The script is
