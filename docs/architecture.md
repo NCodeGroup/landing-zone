@@ -16,9 +16,8 @@ Not described yet.
 
 ## Build and Release
 
-CI
-(`.github/workflows/ci.yml`) runs on every pull request, and runs the
-project's build and test commands once it has them. Releases are tagged when `AGENTS.md`'s Landing section sets `release: tag`, and published too with
-`tag+release`, as
+CI (`.github/workflows/ci.yml`) runs on every pull request, and runs the project's build and test commands; the
+`validate` workflow (`.github/workflows/validate.yml`) runs the OpenTofu checks. Releases are tagged when `AGENTS.md`'s
+Landing section sets `release: tag`, and published too with `tag+release`, as
 [ADR-0016](decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md)
 records.

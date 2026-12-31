@@ -1,0 +1,71 @@
+---
+applyTo: "**/*.tf,**/*.tftest.hcl,**/*.tfvars"
+description: "landing-zone OpenTofu rules — the public repository's guardrails, roots, encryption, versions, local checks and the no-live-infrastructure rule."
+---
+
+# OpenTofu Rules
+
+The landing zone's code is OpenTofu in a public repository, so it keeps the guardrails
+[Identity ADR-1132](https://github.com/NCodeGroup/Identity/blob/main/docs/decisions/1132-platform-infrastructure-code-is-public-on-github-and-its-state-and-backups-live-in-aws.md)
+sets for public infrastructure code. Where a rule here has no example in this repository yet, imitate
+[`NCodeGroup/identity-platform`](https://github.com/NCodeGroup/identity-platform)'s OpenTofu conventions.
+
+## Guardrails for a Public Repository
+
+- Never commit a credential, state, a plan, or plan or apply output: `.gitignore` keeps them out, the `gitleaks`
+  pre-commit hook and GitHub's push protection catch a secret, and a secret value is marked `sensitive = true`.
+- Untrusted code never runs with credentials: no workflow gives a secret or a cloud role to a fork's pull request, and
+  none uses `pull_request_target` to check out a pull request's code. The `validate` workflow holds no credential and
+  never plans against a backend.
+- A plan is never posted to a pull request, uploaded as an artifact or printed to a public log.
+- Operator-specific values, such as an administrator's IP addresses, contacts, account IDs and root emails, stay out of
+  the code and its text: a root reads them from the environment or a secret store when it runs.
+
+## Agents Never Touch Live Infrastructure
+
+Check a root locally with `tofu fmt`, `tofu init -backend=false`, `tofu validate`, `tofu test` with mocked providers,
+`tofu providers lock` and `terraform-docs`, and nothing else. Never run `tofu plan`, `apply`, `destroy`, `import`,
+`refresh`, `state`, `taint` or `force-unlock`, or `tofu init` against a backend: those need the owner's credentials and
+act on live state.
+
+## Roots
+
+- Each root lives in `live/<root>/`: `versions.tf` holds the `terraform` block, then `providers.tf`, `variables.tf`,
+  `main.tf`, `outputs.tf`, `tests/<root>.tftest.hcl` and `README.md`.
+- Its `terraform` block has an `encryption` block whose `state` and `plan` blocks each set `enforced = true`, so
+  OpenTofu refuses to write either unencrypted; `validate` fails a root without them.
+- `required_version = "~> <minor>"` matches `.opentofu-version`, provider constraints use `~>`, and the committed
+  `.terraform.lock.hcl` pins every provider with checksums for every platform.
+- Providers take their credentials from the environment only, and a comment says which variable supplies them.
+- Tests use `mock_provider` for every provider and `command = plan`.
+- Every root's `README.md` ends with the section between `BEGIN_TF_DOCS` and `END_TF_DOCS`, which terraform-docs
+  generates and `validate` checks: regenerate it, never edit it by hand.
+
+## Versions
+
+`.opentofu-version`, `.terraform-docs-version` and `.trivy-version` pin the tools, and `tenv tofu install` installs the
+OpenTofu version `.opentofu-version` names. Dependabot moves the `gitleaks` hook's `rev` in `.pre-commit-config.yaml`,
+and the weekly `tool-pins` workflow reports a pin that is behind its upstream release. When raising a pin, take the
+newest upstream release that is at least three days old, the cooldown that ADR-0009 in
+`docs/decisions/project-template/` sets for every new version.
+
+## Local Checks
+
+The build and test commands in `AGENTS.md` run the format check and the tests of `build/`; the `validate` workflow runs
+these too. Run the same before a pull request:
+
+```powershell
+tofu fmt -check -recursive
+
+# Each root under live/; OpenTofu exits 0 on a warning, and build/tofu-strict.ps1 fails on one.
+./build/tofu-strict.ps1 -chdir=live/<root> init -backend=false -lockfile=readonly
+./build/tofu-strict.ps1 -chdir=live/<root> validate
+./build/tofu-strict.ps1 -chdir=live/<root> test
+
+# The generated README sections are current.
+terraform-docs --config .terraform-docs.yml --recursive --recursive-path live --recursive-include-main=false --output-check .
+
+# The Configuration scan check: every finding fails it, unless a #trivy:ignore:<ID> line below a comment that says
+# why suppresses it.
+trivy config --skip-check-update --tf-exclude-downloaded-modules --misconfig-scanners terraform --exit-code 1 .
+```

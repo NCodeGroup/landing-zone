@@ -39,6 +39,17 @@ jobs:
           persist-credentials: false
       - name: Check the decision index
         run: ./.template/Test-AdrIndex.ps1
+      # The OpenTofu .opentofu-version pins, for the build's format check and the tests of build/tofu-strict.ps1.
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version_file: .opentofu-version
+          tofu_wrapper: false
+      - name: Build
+        run: |
+          tofu fmt -check -recursive
+      - name: Test
+        run: |
+          pwsh -NoProfile -File ./build/tests/tofu-strict.tests.ps1 && pwsh -NoProfile -File ./build/tests/tool-pins.tests.ps1
 
   # Checks every Markdown file Git tracks outside a vendor/ folder, whose copies keep their source's links: each
   # relative link and heading anchor points to something that exists. The merge gate requires this job (the template's

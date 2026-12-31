@@ -1,6 +1,6 @@
 # landing-zone
 
-NCode Groups landing zone: its accounts at every vendor it uses, as code where the vendors API allows
+NCode Group's landing zone: its accounts at every vendor it uses, as code where the vendor's API allows
 
 Instructions for every coding agent in this repository. This file is an index: read each file it lists, in order, then the sections below. Where the project's instructions differ from the template's, the project's win. Claude Code reads `CLAUDE.md`, and this file through `.claude/rules/agents.md`, which imports it and the template's rules. GitHub Copilot reads it directly and loads every `.github/instructions/*.instructions.md` file on its own.
 
@@ -15,13 +15,14 @@ For an agent working for someone without write access to this repository. First 
 - `.github/instructions/project-template.instructions.md` — the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. To change one of its rules, override it below or in a listed file.
 - `docs/decisions/` — this project's architecture decision records, and in `project-template/` the template's; read the ones a change touches before deciding otherwise.
 - Project instruction files: add one line for each, `` `<path>` — what it covers ``, never with an `@` for a file in `.github/instructions/`, which Copilot loads on its own and would load twice. Claude Code reads such a file through a `.claude/rules/<name>.md` that imports it with a line `@../../.github/instructions/<name>.instructions.md`.
+- `.github/instructions/opentofu.instructions.md` — the OpenTofu rules: the public repository's guardrails, the rule that agents never touch live infrastructure, roots and their encryption, versions and the local checks. `.claude/rules/opentofu.md` points Claude Code at it.
 
 ## Commands
 
 Run from the repository root in PowerShell 7.6 or later.
 
-- Build: none
-- Test: none yet — add one before the first plan
+- Build: `tofu fmt -check -recursive`, with the OpenTofu version `.opentofu-version` pins, which `tenv tofu install` installs
+- Test: `pwsh -NoProfile -File ./build/tests/tofu-strict.tests.ps1 && pwsh -NoProfile -File ./build/tests/tool-pins.tests.ps1`
 - Models: planning and re-planning run on Opus and every other stage on Sonnet, so start a coordinating command, such as `/run-issues`, on Sonnet (ADR-0097 in `docs/decisions/project-template/`).
 
 ## Landing
@@ -42,7 +43,7 @@ How `/ship-plan` lands a reviewed plan. `integrate`: `pull-request` pushes the p
 - review-bots: ncode-review
 - max-review-rounds: 3
 - board: none
-- planning: none
+- planning: NCodeGroup/planning
 - prelude: none
 - template-feedback: NCodeGroup/project-template
 
@@ -52,4 +53,4 @@ A pull request's title follows Conventional Commits, `type(scope): description`,
 
 ## Conventions
 
-- (Add the project's conventions here, and any template rule this project overrides.)
+- This repository keeps its own decision records and issues, unlike `identity-platform`, because they cover all of NCode Group rather than one product. Epics that span repositories live in the planning repository the Landing section names.
