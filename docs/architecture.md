@@ -8,11 +8,18 @@ requirements.
 
 ## Components
 
-Not described yet.
+| Component | Role |
+| --- | --- |
+| [`live/bootstrap`](../live/bootstrap/README.md) | The first OpenTofu root: NCode Group's AWS organization, the `ncode-audit` account, and the bucket and KMS key in it that hold the landing zone's state |
+| [runbook.md](runbook.md) | The numbered manual steps: the roots' applies, and what no vendor's API does, each with who does it and how to check it |
+| `build/` and the `validate` workflow | The checks of every root under `live/`: format, enforced encryption, init, validate, tests with mocked providers, generated docs and the configuration scan |
 
 ## Design Rules
 
 - Decisions the design rests on are recorded in [decisions/](decisions/README.md).
+- No workflow holds credentials for the landing zone: the owner applies each root by hand, with short-lived
+  credentials, and CI only formats, validates, tests and scans the code
+  ([ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)).
 
 ## Build and Release
 
