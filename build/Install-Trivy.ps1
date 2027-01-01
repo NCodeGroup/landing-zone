@@ -30,6 +30,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # The version .trivy-version pins, such as v0.77.0; it throws when the pin isn't a stable version with a leading v.
+# It doesn't reuse Read-ToolPin of build/Get-ToolPinUpdate.ps1, which refuses only an empty pin: the release's URL
+# needs that leading v, and this script stands alone, dot-sourcing no other script.
 function Read-TrivyPin([string]$Root) {
     $version = "$(Get-Content -Raw -LiteralPath (Join-Path $Root '.trivy-version'))".Trim()
     if ($version -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+\z') {
@@ -77,8 +79,16 @@ function Get-TrivyArchiveHash([string]$Checksums, [string]$Archive) {
 # The version a trivy binary reports, such as 0.77.0, or null when it doesn't run or reports none.
 function Get-TrivyVersion([string]$Path) {
     $PSNativeCommandUseErrorActionPreference = $false
-    $output = @(& $Path --version 2>$null)
-    if ($LASTEXITCODE -ne 0) {
+    try {
+        $output = @(& $Path --version 2>$null)
+        $exitCode = $LASTEXITCODE
+    }
+    catch {
+        # A file that can't run, such as another platform's binary or a damaged one, throws instead of exiting.
+        return $null
+    }
+
+    if ($exitCode -ne 0) {
         return $null
     }
 
@@ -93,7 +103,9 @@ function Get-TrivyVersion([string]$Path) {
 }
 
 # Downloads one file of the release without a token: aquasecurity's IP allow list can refuse a GitHub token, and its
-# public release assets need none.
+# public release assets need none. The fixed five-second wait between its three retries is deliberate: a backoff
+# gains little for two requests. Invoke-WebRequest retries a 4xx answer too, so a pin with no release fails after
+# about fifteen seconds.
 function Save-TrivyFile([string]$Uri, [string]$Path) {
     Invoke-WebRequest -Uri $Uri -OutFile $Path -TimeoutSec 300 -MaximumRetryCount 3 -RetryIntervalSec 5
 }
@@ -129,7 +141,11 @@ function Install-Trivy([string]$Root, [string]$Destination, [pscustomobject]$Pla
         Write-Host "Downloading $archive and $checksums from $base."
         Save-TrivyFile "$base/$archive" (Join-Path $work $archive)
         Save-TrivyFile "$base/$checksums" (Join-Path $work $checksums)
-        $expected = Get-TrivyArchiveHash (Get-Content -Raw -LiteralPath (Join-Path $work $checksums)) $archive
+        # Decoded as strict UTF-8, so a damaged checksums file fails here instead of being read with replacement
+        # characters. $work is an absolute path, which a .NET method needs.
+        $checksumsPath = Join-Path $work $checksums
+        $checksumsText = [Text.UTF8Encoding]::new($false, $true).GetString([IO.File]::ReadAllBytes($checksumsPath))
+        $expected = Get-TrivyArchiveHash $checksumsText $archive
         $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $work $archive)).Hash
         if ($actual -ne $expected) {
             throw "$archive has SHA-256 $actual, but the release's checksums file gives $expected"
@@ -157,6 +173,9 @@ function Install-Trivy([string]$Root, [string]$Destination, [pscustomobject]$Pla
     }
     finally {
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $work) {
+            Write-Warning "Install-Trivy could not delete its work folder $work."
+        }
     }
 
     $installed = Get-TrivyVersion $binary
