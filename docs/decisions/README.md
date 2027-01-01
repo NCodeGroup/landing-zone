@@ -76,7 +76,7 @@ records are indexed in [project-template/](project-template/README.md).
 | [1002](./1002-an-aws-organization-of-its-own.md) | NCode Group has an AWS organization of its own, whose management account runs no workload | Accepted (amended by 1015) |
 | [1003](./1003-owner-logins-use-recovery-sub-addresses.md) | Each owner account signs in with a unique sub-address of the owner's recovery mailbox | Accepted |
 | [1004](./1004-vendor-accounts-are-ncode-groups-own.md) | NCode Group's vendor accounts are its own, never shared with its operator's personal use | Accepted |
-| [1005](./1005-vendor-sign-in-and-second-owners.md) | People sign in to each vendor with its own login and a passkey, and a second owner gets a login of their own | Accepted |
+| [1005](./1005-vendor-sign-in-and-second-owners.md) | People sign in to each vendor with its own login and a passkey, and a second owner gets a login of their own | Accepted (amended by 1017) |
 | [1006](./1006-aws-accounts-and-service-control-policies.md) | NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies | Accepted (amended by 1010, 1011 and 1015) |
 | [1007](./1007-budget-alerts-at-every-billing-vendor.md) | Every vendor that can bill NCode Group has a budget alert, sent to the owner's recovery mailbox | Accepted |
 | [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted (amended by 1013) |
@@ -88,3 +88,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1014](./1014-the-bastion-reads-cloudflare-with-one-token-and-changes-it-with-another.md) | The owner's bastion reads NCode Group's Cloudflare account with one token, and changes its zones with another | Accepted (amends 1009 and 1011) |
 | [1015](./1015-the-platform-gets-a-new-aws-account.md) | The platform gets a new AWS account that the landing zone creates, and its old account is closed | Accepted (amends 1002 and 1006) |
 | [1016](./1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) | Bootstrap is applied by hand, and everything after it by GitHub Actions | Accepted (amends 1001, 1009 and 1011) |
+| [1017](./1017-no-account-depends-on-what-it-hosts-for-access.md) | No account depends on what it hosts or controls for access, recovery or repair | Accepted (amends 1005) |

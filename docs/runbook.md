@@ -26,6 +26,10 @@ A step changes in the same pull request as the code or the decision it follows.
   and never at one of NCode Group's domains ([ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md)).
   This page names them by placeholder; the owner's password manager holds the real addresses. A filter in the recovery
   mailbox keeps mail to each of them out of spam, since a vendor's security notices and account recovery go there.
+- No account depends on what it hosts or controls for its login, recovery or repair. Before a step adds an account or a
+  dependency, make the test of
+  [ADR-1017](decisions/1017-no-account-depends-on-what-it-hosts-for-access.md) decision 2. Once a year, and after each
+  change to a login, an address or a second factor, the owner signs in with that account's break-glass access.
 - Account IDs, root emails, IP addresses and contacts stay out of this repository, its issues and its pull requests
   ([ADR-1001](decisions/1001-the-landing-zone-is-public.md)).
 

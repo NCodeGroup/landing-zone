@@ -1,6 +1,6 @@
 # 1005. People sign in to each vendor with its own login and a passkey, and a second owner gets a login of their own
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1017)
 - **Date:** 2026-12-31
 - **Deciders:** NCode Group
 

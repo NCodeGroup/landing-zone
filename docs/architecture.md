@@ -18,6 +18,8 @@ requirements.
 ## Design Rules
 
 - Decisions the design rests on are recorded in [decisions/](decisions/README.md).
+- No account depends on what it hosts or controls for its login, recovery or repair
+  ([ADR-1017](decisions/1017-no-account-depends-on-what-it-hosts-for-access.md)).
 - The owner's bastion reads every account, and changes a workload account only within guardrails, with one-hour
   credentials from IAM Roles Anywhere and no sign-in; secret values stay out of its reach
   ([ADR-1011](decisions/1011-the-bastion-reads-without-a-sign-in.md)).
