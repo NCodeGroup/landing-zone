@@ -78,13 +78,18 @@ tofu fmt -check -recursive
 terraform-docs --config .terraform-docs.yml --recursive --recursive-path live --recursive-include-main=false --output-check .
 
 # The Configuration scan check: every finding fails it, unless a #trivy:ignore:<ID> line below a comment that says
-# why suppresses it.
-trivy config --skip-check-update --tf-exclude-downloaded-modules --misconfig-scanners terraform --exit-code 1 .
+# why suppresses it. build/Install-Trivy.ps1 installs the Trivy .trivy-version pins and prints its path.
+$trivy = ./build/Install-Trivy.ps1
+& $trivy config --skip-check-update --tf-exclude-downloaded-modules --misconfig-scanners terraform --exit-code 1 .
 ```
 
-Nothing in the repository installs Trivy on a development machine: `tenv tofu install` installs OpenTofu alone, and the
-dev container installs neither. Install the version `.trivy-version` pins from Trivy's GitHub release, as the
-`validate` workflow's `Install Trivy` step does, and check the archive against the release's checksums file. Where
-`trivy` isn't on `PATH`, the scan runs only in that workflow's Configuration scan job: a plan then leaves `trivy config`
-out of its Done-when commands and names the job in its Review checklist, and a finding the job reports is fixed, or
-suppressed as the comment in the block above says.
+`build/Install-Trivy.ps1` installs Trivy on a development machine, as the `validate` workflow's `Install Trivy` step
+does with it: it downloads the release `.trivy-version` pins for the machine's platform, checks the archive against the
+release's checksums file, puts `trivy` in `trivy/<version>` under the user's local application data folder, such as
+`~/.local/share/trivy/v0.77.0` on Linux, and prints the binary's path, adding nothing to `PATH`. Once that version is
+there, it downloads nothing. A plan whose Done-when runs the scan lists `./build/Install-Trivy.ps1` as a setup step
+under Context for the executor, and its Done-when runs the block's last two lines as one command, with
+`if ($LASTEXITCODE) { exit 1 };` after the first and `; exit $LASTEXITCODE` after the second. Where the script fails,
+as on a platform Trivy publishes no archive for, the scan runs only in that workflow's Configuration scan job: a plan
+then leaves `trivy config` out of its Done-when commands and names the job in its Review checklist, and a finding the
+job reports is fixed, or suppressed as the comment in the block above says.
