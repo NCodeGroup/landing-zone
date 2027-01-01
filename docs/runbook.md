@@ -406,12 +406,14 @@ NCode Group's domains move from the personal Porkbun account that holds them int
 ([ADR-1004](decisions/1004-vendor-accounts-are-ncode-groups-own.md)). Porkbun pushes a domain into another Porkbun
 account at no charge, and the receiving account accepts it within 72 hours
 ([Porkbun](https://kb.porkbun.com/article/72-how-to-push-a-domain-into-another-account), read 2026-12-31). A push
-changes the account that holds the registration, not the domain's nameservers, so DNS and mail keep answering
-throughout.
+changes the account that holds the registration, not the domain's nameservers, so DNS and mail keep answering for a
+domain whose zone another host serves. Porkbun's article doesn't say what becomes of the records of a zone Porkbun
+itself hosts, those of `ncodeid.com`, `ncodeid.net`, `ncodeidentity.com` and `ncodeidentity.net`, so steps 5 and 7
+record them and compare them after the push.
 
 | Domains | Where they go |
 | --- | --- |
-| `ncode.io`, `nidentity.io`, `ncodegroup.com`, `ncodegroup.net` | They move into NCode Group's account |
+| `ncode.io`, `nidentity.io`, `ncodegroup.com`, `ncodegroup.net`, `ncodeid.com`, `ncodeid.net`, `ncodeidentity.com`, `ncodeidentity.net` | They move into NCode Group's account |
 | Every other domain in the personal account, the operator's personal and family domains | They stay where they are; this page names none of them |
 
 A domain of NCode Group's that this table doesn't name gets a row here, in a pull request, before it moves.
@@ -437,11 +439,13 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
 ### Move the Domains
 
 5. **Record each domain as it is,** before the push: its nameservers, its DS records, its expiry date and whether
-   auto-renew, the registrar lock and WHOIS privacy are on. Keep the notes in the password manager, never in this
-   repository.
+   auto-renew, the registrar lock and WHOIS privacy are on. For a domain whose nameservers are Porkbun's, also record
+   its DNS records and its URL and email forwards from its *DNS* page. Keep the notes in the password manager, never
+   in this repository.
    - Who: the owner.
    - Check: `nslookup -type=NS <domain> 1.1.1.1` and `nslookup -type=DS <domain> 1.1.1.1` print what the
-     notes hold, for each domain in the table.
+     notes hold, for each domain in the table, and the notes of a domain whose nameservers are Porkbun's hold as many
+     records as its *DNS* page lists and each forward.
 6. **Push the first domain.** Start with `ncodegroup.net`, the one with the least traffic: in the personal account's
    *Domain Management*, open its *Details*, choose *Push Domain* under *Account Transfer*, enter the new account's
    username and submit.
@@ -450,16 +454,18 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
 7. **Accept the push** with the email's *ACCEPT TRANSFER* link, within 72 hours, signed in to the new account.
    - Who: the owner, in the new account.
    - Check: the domain is listed in the new account and no longer in the personal one, and the two `nslookup` commands
-     of step 5 print what its notes hold.
-8. **Push and accept the other three domains,** one after another, as steps 6 and 7 do, once the first has moved and
+     of step 5 print what its notes hold; for a domain whose nameservers are Porkbun's, its *DNS* page in the new
+     account lists each record and forward step 5's notes hold.
+8. **Push and accept the other seven domains,** one after another, as steps 6 and 7 do, once the first has moved and
    checks out.
    - Who: the owner.
-   - Check: the new account lists the four domains, and each one's nameservers and DS records match step 5's notes.
+   - Check: the new account lists the eight domains, and each one's nameservers and DS records match step 5's notes,
+     and each domain whose nameservers are Porkbun's lists the records and forwards they hold.
 9. **Bring each domain's settings back** to what step 5 recorded, then set the registrant contact to NCode Group's:
    auto-renew on, the registrar lock on and WHOIS privacy on.
    - Who: the owner, in the new account.
    - Check: `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited` for each
-     of the four domains.
+     of the eight domains.
 
 ### Rollback
 
@@ -517,7 +523,8 @@ new account in a change of its own.
    two files outside every clone.
    - Who: the owner.
    - Check: each file holds as many records as the zone's *DNS* page lists.
-5. **Turn DNSSEC off.** At NCode Group's Porkbun account, delete each zone's DS records; wait at least two hours,
+5. **Turn DNSSEC off.** Delete each zone's DS records from `local.domains` in `live/registrar/main.tf`, in a pull
+   request, and apply it once it merges, as section 8's step 6 says; wait at least two hours,
    twice the one-hour TTL of a DS record in `.io` (read 2026-12-31); then disable DNSSEC in each zone of the personal
    account.
    - Who: the owner.
@@ -535,9 +542,9 @@ new account in a change of its own.
    Routing and its CI tokens there.
    - Who: the owner, through the platform repository's own change.
    - Check: the new zone is *Pending* and its records match step 4's file for `nidentity.io`.
-8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: at NCode Group's Porkbun
-   account, replace the zone's nameservers with the pair the new account assigns it, then choose *Re-check now* on the
-   zone's *Overview*.
+8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: replace the zone's nameservers
+   in `local.domains` in `live/registrar/main.tf` with the pair the new account assigns it, in a pull request, apply it
+   once it merges, as section 8's step 6 says, then choose *Re-check now* on the zone's *Overview*.
    - Who: the owner.
    - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the new pair, and the zone reads *Active* in the new account and
      *Moved Away* in the personal one.
@@ -546,8 +553,9 @@ new account in a change of its own.
    - Who: the owner.
    - Check: each host of the zone that served HTTPS before the move answers with a valid certificate, such as
      `Invoke-WebRequest https://<host> -Method Head` without an error.
-10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows at NCode Group's Porkbun
-    account.
+10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows to the zone's `ds_records` in
+    `local.domains` in `live/registrar/main.tf`, in a pull request, and apply it once it merges, as section 8's step 6
+    says.
     - Who: the owner.
     - Check: `nslookup -type=DS <zone> 1.1.1.1` prints the new DS record, and the zone's *DNSSEC* page reads *Active*.
 11. **Retire what reached the old zones:** revoke each API token step 3 listed that names them, the platform's CI
@@ -561,7 +569,8 @@ new account in a change of its own.
 
 - Before step 8, delete the zone from the new account: nothing points at it yet.
 - After step 8, and within the seven days the old zone stays *Moved Away*, put the personal account's nameserver pair
-  back at Porkbun, choose *Re-check now* on the old zone, and turn its DNSSEC on again with step 10, in the personal
+  back in `local.domains` in `live/registrar/main.tf`, in a pull request, and apply it once it merges, as section 8's
+  step 6 says; choose *Re-check now* on the old zone, and turn its DNSSEC on again with step 10, in the personal
   account.
   - Who: the owner.
   - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the personal account's pair, and the old zone reads *Active*.
@@ -615,10 +624,13 @@ and an organization's owner can require it of every member
 
 ## 6. Porkbun: the Account's Settings and Its Second Owner
 
-The settings of NCode Group's Porkbun account, which section 2 opens. Porkbun's settings have no API, so these steps
-set them ([ADR-1008](decisions/1008-split-with-identity-platform.md)). A Porkbun account has one owner; an *Authorized
-User*, another Porkbun account the owner grants access, manages every domain's DNS and renewals but can't push,
-transfer or unlock a domain, change WHOIS privacy or change the account's password or contacts
+The settings of NCode Group's Porkbun account, which section 2 opens. Section 8's root sets each domain's nameservers
+and DS records through Porkbun's API, with a key that can't purchase
+([ADR-1013](decisions/1013-the-registrar-root-applies-with-a-porkbun-api-key.md)). Turning auto-renew on needs a key
+that may purchase, so auto-renew, the contacts, the registrar lock, WHOIS privacy and each domain's API access stay on
+the website, and these steps set them ([ADR-1008](decisions/1008-split-with-identity-platform.md)). A Porkbun account
+has one owner; an *Authorized User*, another Porkbun account the owner grants access, manages every domain's DNS and
+renewals but can't push, transfer or unlock a domain, change WHOIS privacy or change the account's password or contacts
 ([Porkbun](https://kb.porkbun.com/article/242-subaccounts-vs-authorized-users), read 2026-12-31).
 
 1. **The account's sign-in settings.** Under *Account*, *Security and sign-in*: sign-in alerts on, codes for a new
@@ -627,7 +639,8 @@ transfer or unlock a domain, change WHOIS privacy or change the account's passwo
    - Who: the owner.
    - Check: the *Security and sign-in* page shows each of the three on.
 2. **Each domain's settings,** for each domain section 2 moves: auto-renew on, the registrar lock on, WHOIS privacy on,
-   API access off, the Cloudflare integration not connected, and Afternic's fast transfer opt-ins off.
+   API access on, which section 8's root needs, the Cloudflare integration not connected, and Afternic's fast
+   transfer opt-ins off.
    - Who: the owner.
    - Check: each domain's *Details* show those settings, and
      `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited`.
@@ -664,3 +677,96 @@ nuget.org bills nothing, and npm bills nothing for an organization of public pac
    sign-ins and its *Authorized Users* or members, change the password, and dispute the charge with the vendor.
    - Who: the owner.
    - Check: the owner's notes record what the charge was and what was done.
+
+## 8. Porkbun: the Registrar Root
+
+[`live/registrar`](../live/registrar/README.md) sets the nameservers and the DS records of each domain of section 2's
+table through Porkbun's API, from the list `local.domains` in its `main.tf`, with an API key the owner applies with and
+no workflow holds ([ADR-1013](decisions/1013-the-registrar-root-applies-with-a-porkbun-api-key.md)). Its state is in
+the audit account's bucket, so section 1's applies come first. Turning auto-renew on needs a key that may purchase, so
+section 6 keeps auto-renew, the contacts, the registrar lock, WHOIS privacy and each domain's API access. A push into
+another account keeps a domain's nameservers and DS records, so the root applies the same before and after section 2's
+move; only the key it applies with changes.
+
+1. **Make the key** in NCode Group's account, once section 2 has moved the domains: under *Account*, *API Access*,
+   create a key named `ncode-registrar` with the permission `domains` alone besides `read`, which every key has, and
+   leave its domain list and its IP list empty, as ADR-1013 decision 2 says. Never give it `purchase`, `funding` or
+   `account`. Store its two parts in the password manager.
+   - Who: the owner.
+   - Check: the key's settings list the permissions `read` and `domains` and no other.
+2. **Keep it on the bastion,** in a file outside every clone that only the bastion's user can read:
+
+   ```powershell
+   $file = Join-Path $HOME '.config/ncode/porkbun-registrar.json'
+   New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+   New-Item -ItemType File -Force -Path $file | Out-Null
+   chmod 600 $file
+   [ordered]@{
+     api_key        = Read-Host -MaskInput 'API key'
+     secret_api_key = Read-Host -MaskInput 'Secret API key'
+   } | ConvertTo-Json | Set-Content -LiteralPath $file
+   ```
+
+   - Who: the owner, on the bastion.
+   - Check: `ls -l $file` shows `-rw-------` and the bastion's user, and no other copy of the key is on the bastion.
+3. **A key for one apply,** from any machine but the bastion, or from the personal account before section 2's move:
+   make a key as step 1 does, in the account that holds the domains, enter it in step 4's shell, and delete it under
+   *API Access* once the apply is done.
+   - Who: the owner.
+   - Check: *API Access* lists no key but `ncode-registrar`.
+4. **The shell.** Open a new PowerShell in the clone's `live/registrar` folder and give it the credentials and the
+   values the root reads, for this shell only:
+
+   ```powershell
+   $env:AWS_PROFILE = 'ncode-mgmt-admin'
+   aws sso login
+   $env:TF_VAR_aws_region = Read-Host 'Region'
+   $env:TF_VAR_audit_account_id = Read-Host 'Audit account ID'
+   $key = Get-Content -Raw (Join-Path $HOME '.config/ncode/porkbun-registrar.json') | ConvertFrom-Json
+   $env:PORKBUN_API_KEY = $key.api_key
+   $env:PORKBUN_SECRET_API_KEY = $key.secret_api_key
+   tofu init
+   ```
+
+   Answer `Region` with `<aws-region>` and `Audit account ID` with the 12 digits of `ncode-audit`'s account ID. With
+   step 3's key, set `PORKBUN_API_KEY` and `PORKBUN_SECRET_API_KEY` with `Read-Host -MaskInput` instead of reading
+   the file.
+   - Who: the owner.
+   - Check: `tofu init` reports that OpenTofu has been successfully initialized.
+5. **The first apply adopts** what each domain has, and so does the first apply after a domain joins `local.domains`:
+   in step 4's shell, run `$env:TF_VAR_import_existing = 'true'`, `tofu plan -out registrar.tfplan`, review the plan,
+   run `tofu apply registrar.tfplan`, delete `registrar.tfplan`, and run `Remove-Item Env:TF_VAR_import_existing`.
+   - Who: the owner.
+   - Check: the plan imports each domain's nameservers and each DS record, and adds, changes and destroys nothing; when
+     it shows a change, such as a DS record's digest in another letter case than Porkbun holds, apply nothing and
+     correct `local.domains` to what Porkbun holds, in a pull request. A `tofu plan` after the apply reports no
+     changes.
+6. **Each later apply,** once its pull request has merged: in step 4's shell, run `tofu plan -out registrar.tfplan`,
+   review the plan, run `tofu apply registrar.tfplan`, and delete `registrar.tfplan`.
+   - Who: the owner.
+   - Check: the plan changes only what the pull request changed, and `nslookup -type=NS <domain> 1.1.1.1` and
+     `nslookup -type=DS <domain> 1.1.1.1` print what `local.domains` holds once the old records' TTL has passed.
+7. **Switch to NCode Group's key** once section 2 has moved the domains: turn each domain's API access on as section
+   6's step 2 says, make and keep the key with steps 1 and 2, and run `tofu plan` in step 4's shell.
+   - Who: the owner.
+   - Check: the plan reports no changes.
+8. **Replace the key** each year, and whenever the bastion changes: make a new key as step 1 does, write it over the
+   file with step 2, run `tofu plan` in step 4's shell, and delete the old key under *API Access*.
+   - Who: the owner.
+   - Check: the plan reports no changes, and *API Access* lists one key, the new one.
+9. **Revoke the key** at once when it may have been taken: delete it under *API Access*, or revoke it from the bastion
+   with its own credentials and delete step 2's file:
+
+   ```powershell
+   $file = Join-Path $HOME '.config/ncode/porkbun-registrar.json'
+   $key = Get-Content -Raw $file | ConvertFrom-Json
+   $body = @{ apikey = $key.api_key; secretapikey = $key.secret_api_key; confirm = 'revoke' } | ConvertTo-Json
+   Invoke-RestMethod -Method Post -Uri https://api.porkbun.com/api/json/v3/apikey/revoke -Body $body -ContentType application/json
+   Remove-Item -LiteralPath $file
+   ```
+
+   Then compare each domain with `local.domains` as step 6's check does, and read the contacts, auto-renew and
+   transfer settings of every domain the account holds on the website, since the key could change them from any
+   address.
+   - Who: the owner.
+   - Check: *API Access* no longer lists the key, and each domain's nameservers and DS records match `local.domains`.

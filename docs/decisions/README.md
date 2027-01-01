@@ -79,8 +79,9 @@ records are indexed in [project-template/](project-template/README.md).
 | [1005](./1005-vendor-sign-in-and-second-owners.md) | People sign in to each vendor with its own login and a passkey, and a second owner gets a login of their own | Accepted |
 | [1006](./1006-aws-accounts-and-service-control-policies.md) | NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies | Accepted (amended by 1010 and 1011) |
 | [1007](./1007-budget-alerts-at-every-billing-vendor.md) | Every vendor that can bill NCode Group has a budget alert, sent to the owner's recovery mailbox | Accepted |
-| [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted |
-| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted (amended by 1011) |
+| [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted (amended by 1013) |
+| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted (amended by 1011 and 1013) |
 | [1010](./1010-trail-bucket-policy-exempts-the-apply-role.md) | The trail bucket's service control policy exempts the role the landing zone applies through | Accepted (amends 1006; amended by 1012) |
 | [1011](./1011-the-bastion-reads-without-a-sign-in.md) | The owner's bastion reads every AWS account without a sign-in, and changes workload accounts only within guardrails | Accepted (amends 1006 and 1009) |
 | [1012](./1012-administrators-sign-in-to-every-account.md) | The administrators sign in to every AWS account through IAM Identity Center, while OpenTofu reaches `ncode-audit` through `OrganizationAccountAccessRole` | Accepted (amends 1010) |
+| [1013](./1013-the-registrar-root-applies-with-a-porkbun-api-key.md) | The owner applies the registrar root with a Porkbun API key limited to the domains permission | Accepted (amends 1008 and 1009) |
