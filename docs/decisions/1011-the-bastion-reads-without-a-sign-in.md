@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
-- **Amends:** 1009
+- **Amends:** 1006 and 1009
 
 ## Context
 
@@ -42,9 +42,10 @@ read 2027-01-01).
 4. **Secret and sensitive values** are denied to both roles, and to every role the change role creates: the values
    in Secrets Manager and in SSM's parameters, decrypting with any KMS key but the organization trail's, and the
    contents of S3 objects but the trail's logs. An explicit deny does it, the service control policy `ncode-bastion`
-   in every member account and the roles' own policies in `ncode-mgmt`, since AWS's read-only policy allows some of
-   these reads. Names, settings, policies and metadata stay readable. The administrators, signed in through IAM
-   Identity Center, and the workloads and pipelines that need a value keep reading it.
+   in every member account, which adds to those of [ADR-1006](1006-aws-accounts-and-service-control-policies.md)
+   decision 5, and the roles' own policies in `ncode-mgmt`, since AWS's read-only policy allows some of these reads.
+   Names, settings, policies and metadata stay readable. The administrators, signed in through IAM Identity Center,
+   and the workloads and pipelines that need a value keep reading it.
 5. **The guardrails** are the permissions boundary `ncode-bastion-boundary`, which the change role of each workload
    account carries and every role it creates must carry, under the path `/ncode-bastion/`. It denies changes to the
    organization, its accounts and policies, IAM Identity Center, billing and budgets; IAM Roles Anywhere, the bastion's
