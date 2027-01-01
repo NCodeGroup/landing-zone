@@ -855,8 +855,9 @@ administrators to it.
 
    When the role exists, add `arn:aws:iam::<management account ID>:root` to the principals of the trust policy
    `get-role` prints, keep the old organization's, which step 13 removes, save it to the file `$trust` names, as the
-   block above saves its policy, and write it back with
-   `aws iam update-assume-role-policy --role-name OrganizationAccountAccessRole --policy-document "file://$trust"`.
+   block above saves its policy, write it back with
+   `aws iam update-assume-role-policy --role-name OrganizationAccountAccessRole --policy-document "file://$trust"`,
+   then delete the file with `Remove-Item -LiteralPath $trust`.
    Then add the profile the owner reaches the account with:
 
    ```powershell
@@ -1015,6 +1016,7 @@ administrators to it.
     tofu apply bootstrap.tfplan
     Remove-Item bootstrap.tfplan
     Remove-Item Env:TF_VAR_identity_account_id
+    Remove-Item Env:TF_VAR_identity_root_email
     ```
 
     Answer `<mailbox>+ncode-identity@<domain>` and `<platform account ID>`.
