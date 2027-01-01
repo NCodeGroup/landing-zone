@@ -37,7 +37,8 @@ A step changes in the same pull request as the code or the decision it follows.
 ## 1. AWS: the Bootstrap Root
 
 [`live/bootstrap`](../live/bootstrap/README.md) adopts NCode Group's AWS organization and creates the `ncode-audit`
-account and, in it, the bucket and the KMS key that hold the landing zone's state
+account and, in it, the bucket and the KMS key that hold the landing zone's state, and adds the organization's trail,
+service control policies and budget and the administrators' IAM Identity Center sign-in, which it adopts
 ([ADR-1002](decisions/1002-an-aws-organization-of-its-own.md),
 [ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md)). Its first applies run on local state encrypted
 with a passphrase; then its state moves into the bucket it created and is encrypted with the key it created
@@ -112,6 +113,7 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    $env:TF_VAR_aws_region = Read-Host 'Region'
    $env:TF_VAR_audit_root_email = Read-Host 'Root email of ncode-audit'
    $env:TF_VAR_organization_id = Read-Host 'Organization ID'
+   $env:TF_VAR_budget_alert_email = Read-Host 'Budget alert email'
    $env:TF_VAR_state_passphrase = Read-Host -MaskInput 'State passphrase'
    ```
 
@@ -123,7 +125,13 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    | Region | `<aws-region>` |
    | Root email of ncode-audit | `<mailbox>+ncode-audit@<domain>`, with exactly that suffix, for the account step 8 creates |
    | Organization ID | The ID of step 2, `o-` and its letters and digits |
+   | Budget alert email | `<mailbox>+aws-budget@<domain>`, with exactly that suffix, off NCode Group's domains |
    | State passphrase | The passphrase of step 5 |
+
+   The AWS session lasts one hour, the permission set's session duration: when a command fails because the token
+   expired, run `aws sso login` again in the same shell. When a member account uses a Region besides `<aws-region>`,
+   also set `$env:TF_VAR_additional_regions`, such as to `'["eu-central-1"]'`: the service control policies deny every
+   other Region to the member accounts, except for the global services.
 
    - Who: the owner.
    - Check: `aws sts get-caller-identity` prints the management account's ID.
@@ -172,19 +180,42 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    ```
 
    - Who: the owner.
-   - Check: the plan imports the organization, at most turning its service control policies on, adds the account and
-     the alias, and changes or destroys nothing else; after the apply, AWS Organizations lists `ncode-audit` as active,
-     and a test message sent to `<mailbox>+ncode-audit@<domain>` arrives. AWS sends the account no invitation.
-9. **The rest of the root.** Plan and apply without a target:
+   - Check: the plan imports the organization, at most turning its service control policies and its trusted access for
+     CloudTrail on, adds the account and the alias, and changes or destroys nothing else; after the apply, AWS
+     Organizations lists `ncode-audit` as active, and a test message sent to `<mailbox>+ncode-audit@<domain>` arrives.
+     AWS sends the account no invitation.
+9. **The rest of the root.** Give the shell the IDs of the IAM Identity Center resources of step 3, which this apply
+   adopts, then plan and apply without a target:
 
    ```powershell
+   $env:TF_VAR_identity_center_import = [ordered]@{
+     instance_arn       = Read-Host 'Instance ARN'
+     identity_store_id  = Read-Host 'Identity store ID'
+     group_id           = Read-Host 'Group ID of administrators'
+     permission_set_arn = Read-Host 'ARN of AdministratorAccess'
+   } | ConvertTo-Json -Compress
    tofu plan -out bootstrap.tfplan
    tofu apply bootstrap.tfplan
    ```
 
+   Answer the `Read-Host` prompts from IAM Identity Center's console in `ncode-mgmt`:
+
+   | Prompt | Answer |
+   | --- | --- |
+   | Instance ARN | Under *Settings*, the instance ARN, `arn:aws:sso:::instance/ssoins-` and 16 characters |
+   | Identity store ID | Under *Settings*, the identity store ID, `d-` and 10 characters |
+   | Group ID of administrators | Under *Groups*, the group `administrators`, its group ID |
+   | ARN of AdministratorAccess | Under *Permission sets*, `AdministratorAccess`, its ARN |
+
    - Who: the owner.
-   - Check: the plan only adds, the audit account's alias, the key, its alias, the bucket and the bucket's settings;
-     after the apply, `tofu output state_bucket` prints `ncode-audit-tofu-state-` and the audit account's ID.
+   - Check: the plan imports the group `administrators`, the permission set `AdministratorAccess`, its managed policy
+     and the group's assignment to `ncode-mgmt`, creates or replaces none of them, and changes none of them but to
+     add the root's `source` tag to the permission set. Otherwise it only adds: the audit account's alias, the state
+     key and its alias, the state bucket and its settings, the trail key and its alias, the trail bucket and its
+     settings, the organization trail, the three service control policies and their attachments to the
+     organization's root, and the budget. After the apply, `tofu output state_bucket` prints
+     `ncode-audit-tofu-state-` and the audit account's ID, AWS Organizations lists the three policies on the root,
+     and CloudTrail lists the trail `ncode-organization` as logging.
 
 ### The Move of the State into the Bucket
 
@@ -208,10 +239,12 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 ### Later Applies
 
 12. **Each later apply,** once its pull request has merged: in a new shell in `live/bootstrap`, set `AWS_PROFILE`, run
-    `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email` and
-    `TF_VAR_audit_account_id`, as step 6 does; the passphrase and the organization ID aren't needed again. Then run
-    `tofu init`, `tofu plan -out bootstrap.tfplan`, review the plan, `tofu apply bootstrap.tfplan`, and delete
-    `bootstrap.tfplan`.
+    `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email`,
+    `TF_VAR_budget_alert_email`, `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as
+    step 6 does; the passphrase and the organization ID aren't needed again. While `tofu state list` lists no
+    `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so the
+    apply adopts the IAM Identity Center resources. Then run `tofu init`, `tofu plan -out bootstrap.tfplan`, review
+    the plan, `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`.
     - Who: the owner.
     - Check: a `tofu plan` after the apply reports no changes.
 
@@ -223,6 +256,9 @@ with a passphrase; then its state moves into the bucket it created and is encryp
   check that `tofu plan` reports no changes, and try step 10 again.
 - After the move, a bad apply is undone by restoring the state object's previous version: the bucket keeps each
   earlier version for 90 days.
+- A service control policy that blocks work a member account needs is detached first: signed in to `ncode-mgmt`,
+  open AWS Organizations, *Policies*, *Service control policies*, the policy, and detach it from the root. The pull
+  request that corrects the policy attaches it again when the owner applies it.
 
 ## 2. Porkbun: NCode Group's Own Account and the Move of Its Domains
 
