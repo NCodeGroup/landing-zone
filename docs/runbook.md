@@ -75,7 +75,9 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    5. Under *Permission sets*, create `AdministratorAccess` from AWS's managed policy of that name, with a one-hour
       session. Leave its description and relay state empty and add no tags: the root sets none of them, so step 9's
       plan would change a permission set that has one, which that step's check doesn't allow.
-   6. Under *AWS accounts*, assign the group `administrators` to `ncode-mgmt` with that permission set.
+   6. Under *AWS accounts*, assign the group `administrators` to `ncode-mgmt` with that permission set, and to no
+      other account: step 9's apply assigns it to each member account, and the root's code, never the console,
+      makes and removes those assignments.
    7. Open the invitation in the recovery mailbox, set the user's password and register a passkey or a hardware
       security key. Store the username, the email and the access portal's URL in the password manager.
    - Who: the owner.
@@ -219,15 +221,16 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    - Who: the owner.
    - Check: the plan imports the group `administrators`, the permission set `AdministratorAccess`, its managed policy
      and the group's assignment to `ncode-mgmt`, creates or replaces none of them, and changes none of them but to
-     add the root's `source` tag to the permission set. Otherwise it only adds: the audit account's alias, the state
-     key and its alias, the state bucket and its settings, the trail key and its alias, the trail bucket and its
-     settings, the organization trail, the four service control policies and their attachments to the
-     organization's root, the budget, the bastion's trust anchor, profile, three roles and their policies in
-     `ncode-mgmt`, and its two stack sets and their instances. After the apply, `tofu output state_bucket` prints
-     `ncode-audit-tofu-state-` and the audit account's ID, AWS Organizations lists the four policies on the root,
-     CloudTrail lists the trail `ncode-organization` as logging, and CloudFormation's *StackSets* page shows the
-     instances of `ncode-bastion-read` and `ncode-bastion-change` as current. Import the revocation list, as step 13
-     says, before the bastion first signs in.
+     add the root's `source` tag to the permission set. Otherwise it only adds: the audit account's alias, the
+     group's assignment to each member account, the state key and its alias, the state bucket and its settings, the
+     trail key and its alias, the trail bucket and its settings, the organization trail, the four service control
+     policies and their attachments to the organization's root, the budget, the bastion's trust anchor, profile,
+     three roles and their policies in `ncode-mgmt`, and its two stack sets and their instances. After the apply,
+     `tofu output state_bucket` prints `ncode-audit-tofu-state-` and the audit account's ID, AWS Organizations lists
+     the four policies on the root, CloudTrail lists the trail `ncode-organization` as logging, CloudFormation's
+     *StackSets* page shows the instances of `ncode-bastion-read` and `ncode-bastion-change` as current, and the AWS
+     access portal lists `ncode-mgmt` and each member account with `AdministratorAccess`. Import the revocation
+     list, as step 13 says, before the bastion first signs in.
 
 ### The Move of the State into the Bucket
 
@@ -257,9 +260,14 @@ with a passphrase; then its state moves into the bucket it created and is encryp
     the organization ID aren't needed again. Run `tofu init`. While `tofu state list` lists no
     `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so the apply
     adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
-    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`.
+    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`. An account that joins the organization gets its
+    entry in `member_accounts` in `main.tf` in the pull request that brings it in, so the apply assigns the
+    administrators to it; the administrators' assignments are never made or removed in the console.
     - Who: the owner.
-    - Check: a `tofu plan` after the apply reports no changes.
+    - Check: the plan adds the administrators' assignment to each member account that has none and destroys or
+      replaces no assignment, neither `aws_ssoadmin_account_assignment.administrators_management` nor an
+      `aws_ssoadmin_account_assignment.administrators_member`; a `tofu plan` after the apply reports no changes,
+      and the AWS access portal lists every account of the organization with `AdministratorAccess`.
 
 ### The Bastion's Access
 
@@ -277,7 +285,11 @@ this repository, issues the bastion's client certificate, to a private key made 
 | `<account>` and `<account ID>` | A member account's name, such as `ncode-identity`, and its ID |
 
 13. **Import the revocation list,** after the apply that creates the trust anchor, in the shell of step 6 or 12. The
-    publisher role imports it and does nothing else:
+    publisher role imports it and does nothing else. `aws configure set` writes the role's profile into
+    `~/.aws/config`, or the file `AWS_CONFIG_FILE` names. Where a tool generates that file, such as one that writes a
+    profile for each account of the access portal, its next run drops the profile: write the same `role_arn`,
+    `source_profile` and `region` under `[profile ncode-bastion-crl-publisher]` in the file that tool reads personal
+    profiles from instead, and leave out the three `aws configure set` lines:
 
     ```powershell
     aws configure set role_arn (tofu output -raw bastion_crl_publisher_role_arn) --profile ncode-bastion-crl-publisher
@@ -314,6 +326,9 @@ this repository, issues the bastion's client certificate, to a private key made 
     source_profile = ncode-bastion-change
     region = <aws-region>
     ```
+
+    When the private key is held in the bastion's TPM without a password, add `--no-tpm-key-password` to both
+    `credential_process` lines, as `aws_signing_helper credential-process --help` describes: without it they fail.
 
     - Who: the owner, on the bastion.
     - Check: `aws sts get-caller-identity --profile <account>-read` prints the member account's ID and an ARN with

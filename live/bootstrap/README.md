@@ -14,6 +14,7 @@ every account.
 | The organization trail `ncode-organization`, of every account's management events in every Region, and its bucket and KMS key in `ncode-audit` | [ADR-1006](../../docs/decisions/1006-aws-accounts-and-service-control-policies.md) decision 3 |
 | The service control policies `ncode-bastion`, `ncode-guardrails`, `ncode-trail` and `ncode-regions`, attached to the organization's root | [ADR-1006](../../docs/decisions/1006-aws-accounts-and-service-control-policies.md) decision 5 |
 | The group `administrators`, the permission set `AdministratorAccess` and its assignment to `ncode-mgmt` in IAM Identity Center, adopted with `import` blocks | [ADR-1005](../../docs/decisions/1005-vendor-sign-in-and-second-owners.md) decisions 1 to 3 |
+| The assignment of the group `administrators`, with `AdministratorAccess`, to each member account in IAM Identity Center, so the access portal lists every account | [ADR-1012](../../docs/decisions/1012-administrators-sign-in-to-every-account.md) |
 | The bastion's IAM Roles Anywhere trust anchor and profile and its roles `ncode-bastion-read`, `ncode-bastion-change` and `ncode-bastion-crl-publisher` in `ncode-mgmt`, and the stack sets that give every member account the read-only role and each but `ncode-audit` the change role and its boundary | [ADR-1011](../../docs/decisions/1011-the-bastion-reads-without-a-sign-in.md) |
 | The organization's monthly budget in `ncode-mgmt`, which alerts on actual and forecast spend | [ADR-1007](../../docs/decisions/1007-budget-alerts-at-every-billing-vendor.md) decisions 1, 3 and 4 |
 
@@ -86,6 +87,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | [aws_s3_bucket_versioning.state](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning) | resource |
 | [aws_s3_bucket_versioning.trail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning) | resource |
 | [aws_ssoadmin_account_assignment.administrators_management](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssoadmin_account_assignment) | resource |
+| [aws_ssoadmin_account_assignment.administrators_member](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssoadmin_account_assignment) | resource |
 | [aws_ssoadmin_managed_policy_attachment.administrators](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssoadmin_managed_policy_attachment) | resource |
 | [aws_ssoadmin_permission_set.administrators](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ssoadmin_permission_set) | resource |
 | [aws_iam_policy_document.state_bucket](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |

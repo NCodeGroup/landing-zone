@@ -539,6 +539,33 @@ run "administrators" {
   }
 }
 
+run "administrators_member_accounts" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(aws_ssoadmin_account_assignment.administrators_member)) == toset(["ncode-audit"])
+    error_message = "The administrators' group must be assigned to each member account, ncode-audit among them (ADR-1012)."
+  }
+
+  assert {
+    condition = alltrue([
+      for a in values(aws_ssoadmin_account_assignment.administrators_member) : alltrue([
+        a.instance_arn == "arn:aws:sso:::instance/ssoins-1111111111111111",
+        a.principal_type == "GROUP",
+        a.principal_id == aws_identitystore_group.administrators.group_id,
+        a.target_type == "AWS_ACCOUNT",
+        a.permission_set_arn == aws_ssoadmin_permission_set.administrators.arn,
+      ])
+    ])
+    error_message = "Each member account's assignment must give the administrators' group the permission set (ADR-1012)."
+  }
+
+  assert {
+    condition     = aws_ssoadmin_account_assignment.administrators_member["ncode-audit"].target_id == "222222222222"
+    error_message = "The administrators' group must be assigned to ncode-audit by its account ID."
+  }
+}
+
 run "identity_center_import_holds_identity_center_ids" {
   command = plan
 
