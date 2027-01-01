@@ -770,3 +770,48 @@ run "bastion_identity" {
     error_message = "The publisher role may import and update the revocation list and do nothing else (ADR-1011 decision 6)."
   }
 }
+
+run "bastion_member_read_roles" {
+  command = plan
+
+  assert {
+    condition     = contains(aws_organizations_organization.this.aws_service_access_principals, "member.org.stacksets.cloudformation.amazonaws.com")
+    error_message = "The organization must trust CloudFormation StackSets, which deploy the bastion's roles to every member account."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_cloudformation_stack_set.bastion_read.permission_model == "SERVICE_MANAGED",
+      one(aws_cloudformation_stack_set.bastion_read.auto_deployment).enabled,
+      one(aws_cloudformation_stack_set_instance.bastion_read.deployment_targets).organizational_unit_ids == toset(["r-exam"]),
+    ])
+    error_message = "The read-only stack set must deploy to every account of the organization's root, and to each account that joins later (ADR-1011 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.RoleName == "ncode-bastion-read",
+      jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.AssumeRolePolicyDocument.Statement == [{
+        Sid       = "TrustTheReadRoleOfTheManagementAccount"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::111111111111:role/ncode-bastion-read" }
+        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+      }],
+      try(jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Condition, null) == null,
+    ])
+    error_message = "Every member account, ncode-audit included, must hold the read-only role, trusted by ncode-mgmt's role of its name alone (ADR-1011 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.ManagedPolicyArns == ["arn:aws:iam::aws:policy/ReadOnlyAccess"],
+      one(jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.Policies).PolicyDocument.Statement == [{
+        Sid      = "DecryptTheTrailLogs"
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
+      }],
+    ])
+    error_message = "The read-only role of a member account must change nothing: AWS's ReadOnlyAccess and decrypting the trail's logs alone."
+  }
+}

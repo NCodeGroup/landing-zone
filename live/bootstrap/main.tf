@@ -28,9 +28,10 @@ import {
 resource "aws_organizations_organization" "this" {
   feature_set = "ALL"
 
-  # CloudTrail, for the organization trail, and IAM Identity Center, which the owner enables by hand before the first
-  # apply.
-  aws_service_access_principals = ["cloudtrail.amazonaws.com", "sso.amazonaws.com"]
+  # CloudTrail, for the organization trail; IAM Identity Center, which the owner enables by hand before the first
+  # apply; and CloudFormation StackSets, for the bastion's roles in every member account, whose trusted access the
+  # owner activates by hand before the first apply.
+  aws_service_access_principals = ["cloudtrail.amazonaws.com", "member.org.stacksets.cloudformation.amazonaws.com", "sso.amazonaws.com"]
 
   # ADR-1006 decision 5 bounds every member account with service control policies.
   enabled_policy_types = ["SERVICE_CONTROL_POLICY"]
@@ -862,4 +863,78 @@ resource "aws_iam_role_policy" "bastion_crl_publisher" {
       },
     ]
   })
+}
+
+# The bastion's roles in every member account, through CloudFormation StackSets, which deploy them to each account of
+# the organization's root and to each account that joins later (ADR-1011 decisions 2 and 3). StackSets can't deploy to
+# the management account, which holds the roles above.
+resource "aws_cloudformation_stack_set" "bastion_read" {
+  name             = local.bastion_read_role
+  description      = "The bastion's read-only role, in every member account"
+  permission_model = "SERVICE_MANAGED"
+  capabilities     = ["CAPABILITY_NAMED_IAM"]
+
+  auto_deployment {
+    enabled                          = true
+    retain_stacks_on_account_removal = false
+  }
+
+  template_body = jsonencode({
+    AWSTemplateFormatVersion = "2010-09-09"
+    Description              = "The bastion's read-only role"
+    Resources = {
+      ReadRole = {
+        Type = "AWS::IAM::Role"
+        Properties = {
+          RoleName           = local.bastion_read_role
+          Description        = "The bastion's read-only access, from the role of the same name in ncode-mgmt"
+          MaxSessionDuration = 3600
+          AssumeRolePolicyDocument = {
+            Version = "2012-10-17"
+            Statement = [
+              {
+                Sid       = "TrustTheReadRoleOfTheManagementAccount"
+                Effect    = "Allow"
+                Principal = { AWS = "arn:aws:iam::${var.management_account_id}:role/${local.bastion_read_role}" }
+                Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+              },
+            ]
+          }
+          ManagedPolicyArns = [local.read_only_policy_arn]
+          Policies = [
+            {
+              PolicyName = "read-the-trail-logs"
+              PolicyDocument = {
+                Version = "2012-10-17"
+                Statement = [
+                  {
+                    Sid      = "DecryptTheTrailLogs"
+                    Effect   = "Allow"
+                    Action   = "kms:Decrypt"
+                    Resource = aws_kms_key.trail.arn
+                  },
+                ]
+              }
+            },
+          ]
+        }
+      }
+    }
+  })
+
+  # AWS sets no administration role for a service-managed stack set, and the provider would plan one each time.
+  lifecycle {
+    ignore_changes = [administration_role_arn]
+  }
+
+  depends_on = [aws_iam_role.bastion_read]
+}
+
+resource "aws_cloudformation_stack_set_instance" "bastion_read" {
+  stack_set_name            = aws_cloudformation_stack_set.bastion_read.name
+  stack_set_instance_region = var.aws_region
+
+  deployment_targets {
+    organizational_unit_ids = [aws_organizations_organization.this.roots[0].id]
+  }
 }
