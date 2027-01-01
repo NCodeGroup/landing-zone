@@ -6,11 +6,11 @@ locals {
   state_key_alias     = "alias/ncode-audit-tofu-state"
 
   # NCode Group's domains at Porkbun, the runbook's section 2 table: the nameservers each is delegated to and its DS
-  # records, keyed by key tag, as public DNS answered on 2027-01-01. A domain joins with one more entry, and its
-  # nameservers and DS records change here when its zone moves, as the runbook's section 3 says.
+  # records, keyed by key tag. A domain joins with one more entry, and its nameservers and DS records change here when
+  # its zone moves, as the runbook's section 3 says.
   domains = {
     "ncode.io" = {
-      nameservers = ["david.ns.cloudflare.com", "savanna.ns.cloudflare.com"]
+      nameservers = ["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"]
       # None while the zone moves between Cloudflare accounts: the runbook's section 3, steps 5 to 10
       ds_records = {}
     }
