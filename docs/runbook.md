@@ -69,7 +69,8 @@ with a passphrase; then its state moves into the bucket it created and is encryp
       own. Choose its username with care, since it can't change later, have AWS email the password instructions, and
       add the user to `administrators`.
    5. Under *Permission sets*, create `AdministratorAccess` from AWS's managed policy of that name, with a one-hour
-      session.
+      session. Leave its description and relay state empty and add no tags: the root sets none of them, so step 9's
+      plan would change a permission set that has one, which that step's check doesn't allow.
    6. Under *AWS accounts*, assign the group `administrators` to `ncode-mgmt` with that permission set.
    7. Open the invitation in the recovery mailbox, set the user's password and register a passkey or a hardware
       security key. Store the username, the email and the access portal's URL in the password manager.
