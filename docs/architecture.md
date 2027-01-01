@@ -10,7 +10,7 @@ requirements.
 
 | Component | Role |
 | --- | --- |
-| [`live/bootstrap`](../live/bootstrap/README.md) | The first OpenTofu root: NCode Group's AWS organization, the `ncode-audit` account, and the bucket and KMS key in it that hold the landing zone's state |
+| [`live/bootstrap`](../live/bootstrap/README.md) | The first OpenTofu root: NCode Group's AWS organization with its service control policies, trail and budget, the `ncode-audit` account, the bucket and KMS key in it that hold the landing zone's state, and the administrators' IAM Identity Center sign-in |
 | [runbook.md](runbook.md) | The numbered manual steps: the roots' applies, and what no vendor's API does, each with who does it and how to check it |
 | `build/` and the `validate` workflow | The checks of every root under `live/`: format, enforced encryption, init, validate, tests with mocked providers, generated docs and the configuration scan |
 

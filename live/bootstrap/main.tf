@@ -28,8 +28,9 @@ import {
 resource "aws_organizations_organization" "this" {
   feature_set = "ALL"
 
-  # IAM Identity Center, which the owner enables by hand before the first apply.
-  aws_service_access_principals = ["sso.amazonaws.com"]
+  # CloudTrail, for the organization trail, and IAM Identity Center, which the owner enables by hand before the first
+  # apply.
+  aws_service_access_principals = ["cloudtrail.amazonaws.com", "sso.amazonaws.com"]
 
   # ADR-1006 decision 5 bounds every member account with service control policies.
   enabled_policy_types = ["SERVICE_CONTROL_POLICY"]
@@ -214,4 +215,458 @@ resource "aws_s3_bucket_policy" "state" {
   policy = data.aws_iam_policy_document.state_bucket.json
 
   depends_on = [aws_s3_bucket_public_access_block.state]
+}
+
+# The organization trail and its bucket and key in ncode-audit (ADR-1006 decision 3).
+locals {
+  trail_name       = "${local.organization}-organization"
+  trail_arn        = "arn:aws:cloudtrail:${var.aws_region}:${var.management_account_id}:trail/${local.trail_name}"
+  trail_bucket     = "${local.audit_account_name}-cloudtrail-${aws_organizations_account.audit.id}"
+  trail_bucket_arn = "arn:aws:s3:::${local.trail_bucket}"
+  trail_key_alias  = "alias/${local.audit_account_name}-cloudtrail"
+}
+
+resource "aws_kms_key" "trail" {
+  provider = aws.audit
+
+  description             = "Encrypts the organization trail's log files"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "EnableIamPolicies"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${aws_organizations_account.audit.id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowCloudTrailToEncryptLogs"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "kms:GenerateDataKey*"
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.trail_arn }
+          StringLike   = { "kms:EncryptionContext:aws:cloudtrail:arn" = "arn:aws:cloudtrail:*:${var.management_account_id}:trail/*" }
+        }
+      },
+      {
+        Sid       = "AllowCloudTrailToDescribeTheKey"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "kms:DescribeKey"
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.trail_arn }
+        }
+      },
+    ]
+  })
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_kms_alias" "trail" {
+  provider = aws.audit
+
+  name          = local.trail_key_alias
+  target_key_id = aws_kms_key.trail.key_id
+}
+
+# Access logs would need a bucket of their own, and the trail already records every change to this bucket's settings.
+#trivy:ignore:AWS-0089
+#trivy:ignore:AWS-0163
+resource "aws_s3_bucket" "trail" {
+  provider = aws.audit
+
+  bucket        = local.trail_bucket
+  force_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.trail.arn
+    }
+
+    bucket_key_enabled = true
+  }
+}
+
+# Only CloudTrail writes to the bucket, and only for this trail (ADR-1006 decision 3).
+resource "aws_s3_bucket_policy" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowCloudTrailToCheckTheBucketAcl"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = local.trail_bucket_arn
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.trail_arn }
+        }
+      },
+      {
+        Sid       = "AllowCloudTrailToWriteLogs"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource = [
+          "${local.trail_bucket_arn}/AWSLogs/${var.management_account_id}/*",
+          "${local.trail_bucket_arn}/AWSLogs/${aws_organizations_organization.this.id}/*",
+        ]
+        Condition = {
+          StringEquals = {
+            "aws:SourceArn" = local.trail_arn
+            "s3:x-amz-acl"  = "bucket-owner-full-control"
+          }
+        }
+      },
+      {
+        Sid       = "DenyWritesNotByCloudTrail"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:PutObject"
+        Resource  = "${local.trail_bucket_arn}/*"
+        Condition = {
+          StringNotEquals = { "aws:PrincipalServiceName" = "cloudtrail.amazonaws.com" }
+        }
+      },
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [local.trail_bucket_arn, "${local.trail_bucket_arn}/*"]
+        Condition = {
+          Bool = { "aws:SecureTransport" = "false" }
+        }
+      },
+    ]
+  })
+
+  depends_on = [aws_s3_bucket_public_access_block.trail]
+}
+
+# Sending the trail to CloudWatch Logs too would cost a log group's ingestion for alerts nobody watches yet.
+#trivy:ignore:AWS-0162
+resource "aws_cloudtrail" "organization" {
+  name                          = local.trail_name
+  s3_bucket_name                = aws_s3_bucket.trail.bucket
+  kms_key_id                    = aws_kms_key.trail.arn
+  is_organization_trail         = true
+  is_multi_region_trail         = true
+  include_global_service_events = true
+  enable_log_file_validation    = true
+
+  event_selector {
+    read_write_type           = "All"
+    include_management_events = true
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [aws_s3_bucket_policy.trail, aws_organizations_organization.this]
+}
+
+# The service control policies every member account gets, through the organization's root; none bounds the
+# management account (ADR-1006 decision 5).
+locals {
+  # The role AWS IAM Identity Center makes in each account for the administrators' permission set.
+  administrator_role_arn       = "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${local.administrator_permission_set}_*"
+  administrator_permission_set = "AdministratorAccess"
+  administrator_policy_arn     = "arn:aws:iam::aws:policy/AdministratorAccess"
+
+  allowed_regions = sort(distinct(concat([var.aws_region], var.additional_regions)))
+
+  # AWS's example policy that denies Regions exempts these global services' actions.
+  global_actions = [
+    "a4b:*", "acm:*", "aws-marketplace-management:*", "aws-marketplace:*", "aws-portal:*", "budgets:*", "ce:*",
+    "chime:*", "cloudfront:*", "config:*", "cur:*", "directconnect:*", "ec2:DescribeRegions",
+    "ec2:DescribeTransitGateways", "ec2:DescribeVpnGateways", "fms:*", "globalaccelerator:*", "health:*", "iam:*",
+    "importexport:*", "kms:*", "mobileanalytics:*", "networkmanager:*", "organizations:*", "pricing:*", "route53:*",
+    "route53domains:*", "route53-recovery-cluster:*", "route53-recovery-control-config:*",
+    "route53-recovery-readiness:*", "s3:GetAccountPublic*", "s3:ListAllMyBuckets", "s3:ListMultiRegionAccessPoints",
+    "s3:PutAccountPublic*", "shield:*", "sts:*", "support:*", "trustedadvisor:*", "waf-regional:*", "waf:*",
+    "wafv2:*", "wellarchitected:*",
+  ]
+
+  member_account_policies = {
+    guardrails = {
+      description = "Deny leaving the organization, the root user, IAM users and access keys, and trust anchor changes"
+      statements = [
+        {
+          Sid      = "DenyLeavingTheOrganization"
+          Effect   = "Deny"
+          Action   = "organizations:LeaveOrganization"
+          Resource = "*"
+        },
+        {
+          Sid      = "DenyTheRootUser"
+          Effect   = "Deny"
+          Action   = "*"
+          Resource = "*"
+          Condition = {
+            StringLike = { "aws:PrincipalArn" = "arn:aws:iam::*:root" }
+          }
+        },
+        {
+          Sid      = "DenyIamUsersAndAccessKeys"
+          Effect   = "Deny"
+          Action   = ["iam:CreateAccessKey", "iam:CreateUser"]
+          Resource = "*"
+        },
+        {
+          Sid    = "DenyTrustAnchorChangesButByAdministrators"
+          Effect = "Deny"
+          Action = [
+            "rolesanywhere:CreateTrustAnchor",
+            "rolesanywhere:DeleteTrustAnchor",
+            "rolesanywhere:DisableTrustAnchor",
+            "rolesanywhere:EnableTrustAnchor",
+            "rolesanywhere:UpdateTrustAnchor",
+          ]
+          Resource = "*"
+          Condition = {
+            ArnNotLike = { "aws:PrincipalArn" = local.administrator_role_arn }
+          }
+        },
+      ]
+    }
+    trail = {
+      description = "Deny stopping, deleting or changing the organization trail and its bucket"
+      statements = [
+        {
+          Sid      = "DenyTrailChanges"
+          Effect   = "Deny"
+          Action   = ["cloudtrail:DeleteTrail", "cloudtrail:PutEventSelectors", "cloudtrail:PutInsightSelectors", "cloudtrail:StopLogging", "cloudtrail:UpdateTrail"]
+          Resource = local.trail_arn
+        },
+        {
+          Sid    = "DenyTrailBucketChangesButByThisRoot"
+          Effect = "Deny"
+          Action = [
+            "s3:DeleteBucket",
+            "s3:DeleteBucketPolicy",
+            "s3:PutBucketAcl",
+            "s3:PutBucketOwnershipControls",
+            "s3:PutBucketPolicy",
+            "s3:PutBucketPublicAccessBlock",
+            "s3:PutBucketVersioning",
+            "s3:PutEncryptionConfiguration",
+            "s3:PutLifecycleConfiguration",
+          ]
+          Resource = local.trail_bucket_arn
+          Condition = {
+            ArnNotLike = { "aws:PrincipalArn" = "arn:aws:iam::${aws_organizations_account.audit.id}:role/${local.audit_access_role}" }
+          }
+        },
+        {
+          Sid      = "DenyTrailLogDeletion"
+          Effect   = "Deny"
+          Action   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+          Resource = "${local.trail_bucket_arn}/*"
+        },
+      ]
+    }
+    regions = {
+      description = "Deny every action outside the Regions NCode Group uses, except the global services"
+      statements = [
+        {
+          Sid       = "DenyOutsideTheRegionsInUse"
+          Effect    = "Deny"
+          NotAction = local.global_actions
+          Resource  = "*"
+          Condition = {
+            StringNotEquals = { "aws:RequestedRegion" = local.allowed_regions }
+          }
+        },
+      ]
+    }
+  }
+}
+
+resource "aws_organizations_policy" "member_accounts" {
+  for_each = local.member_account_policies
+
+  name        = "${local.organization}-${each.key}"
+  description = each.value.description
+  type        = "SERVICE_CONTROL_POLICY"
+  content = jsonencode({
+    Version   = "2012-10-17"
+    Statement = each.value.statements
+  })
+}
+
+resource "aws_organizations_policy_attachment" "member_accounts" {
+  for_each = local.member_account_policies
+
+  policy_id = aws_organizations_policy.member_accounts[each.key].id
+  target_id = aws_organizations_organization.this.roots[0].id
+}
+
+# IAM Identity Center for the administrators (ADR-1005 decisions 1 to 3). The owner makes the instance, the group, the
+# permission set and its assignment to ncode-mgmt by hand before the first apply, since every apply signs in through
+# them; import blocks adopt them, and the root never creates them again.
+data "aws_ssoadmin_instances" "this" {}
+
+locals {
+  sso_instance_arn  = one(data.aws_ssoadmin_instances.this.arns)
+  identity_store_id = one(data.aws_ssoadmin_instances.this.identity_store_ids)
+
+  # Each import block adopts its resource only while identity_center_import is set.
+  identity_center_import = var.identity_center_import == null ? {} : { this = var.identity_center_import }
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_identitystore_group.administrators
+  id = "${each.value.identity_store_id}/${each.value.group_id}"
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_ssoadmin_permission_set.administrators
+  id = "${each.value.permission_set_arn},${each.value.instance_arn}"
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_ssoadmin_managed_policy_attachment.administrators
+  id = "${local.administrator_policy_arn},${each.value.permission_set_arn},${each.value.instance_arn}"
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_ssoadmin_account_assignment.administrators_management
+  id = "${each.value.group_id},GROUP,${var.management_account_id},AWS_ACCOUNT,${each.value.permission_set_arn},${each.value.instance_arn}"
+}
+
+resource "aws_identitystore_group" "administrators" {
+  identity_store_id = local.identity_store_id
+  display_name      = "administrators"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_ssoadmin_permission_set" "administrators" {
+  instance_arn     = local.sso_instance_arn
+  name             = local.administrator_permission_set
+  session_duration = "PT1H"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_ssoadmin_managed_policy_attachment" "administrators" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
+  managed_policy_arn = local.administrator_policy_arn
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_ssoadmin_account_assignment" "administrators_management" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
+  principal_type     = "GROUP"
+  principal_id       = aws_identitystore_group.administrators.group_id
+  target_type        = "AWS_ACCOUNT"
+  target_id          = var.management_account_id
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [aws_ssoadmin_managed_policy_attachment.administrators]
+}
+
+# The organization's one budget, in ncode-mgmt and over every account (ADR-1007 decisions 1, 3 and 4).
+locals {
+  aws_monthly_budget_usd = "20"
+}
+
+resource "aws_budgets_budget" "organization" {
+  name         = "${local.organization}-organization"
+  budget_type  = "COST"
+  limit_amount = local.aws_monthly_budget_usd
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_alert_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.budget_alert_email]
+  }
 }

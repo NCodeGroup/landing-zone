@@ -5,6 +5,25 @@ mock_provider "aws" {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
   }
+
+  mock_data "aws_ssoadmin_instances" {
+    defaults = {
+      arns               = ["arn:aws:sso:::instance/ssoins-1111111111111111"]
+      identity_store_ids = ["d-1111111111"]
+    }
+  }
+
+  mock_resource "aws_ssoadmin_permission_set" {
+    defaults = {
+      arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  mock_resource "aws_identitystore_group" {
+    defaults = {
+      group_id = "11111111-2222-3333-4444-555555555555"
+    }
+  }
 }
 
 mock_provider "aws" {
@@ -36,10 +55,31 @@ override_resource {
   }
 }
 
+override_resource {
+  target = aws_organizations_organization.this
+  values = {
+    id = "o-exampleorg1"
+    roots = [{
+      arn          = "arn:aws:organizations::111111111111:root/o-exampleorg1/r-exam"
+      id           = "r-exam"
+      name         = "Root"
+      policy_types = []
+    }]
+  }
+}
+
+override_resource {
+  target = aws_kms_key.trail
+  values = {
+    arn = "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
+  }
+}
+
 variables {
   management_account_id = "111111111111"
   aws_region            = "us-west-2"
   audit_root_email      = "owner+ncode-audit@example.com"
+  budget_alert_email    = "owner+aws-budget@example.com"
 }
 
 run "account_names" {
@@ -210,4 +250,378 @@ run "audit_account_id_matches_the_account" {
   }
 
   expect_failures = [aws_iam_account_alias.audit]
+}
+
+run "organization_trail" {
+  command = plan
+
+  assert {
+    condition     = contains(aws_organizations_organization.this.aws_service_access_principals, "cloudtrail.amazonaws.com")
+    error_message = "The organization must trust CloudTrail, which an organization trail needs."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_cloudtrail.organization.name == "ncode-organization",
+      aws_cloudtrail.organization.is_organization_trail,
+      aws_cloudtrail.organization.is_multi_region_trail,
+      aws_cloudtrail.organization.include_global_service_events,
+      aws_cloudtrail.organization.enable_log_file_validation,
+    ])
+    error_message = "The trail must be the organization's, in every Region, with global service events and log file validation (ADR-1006 decision 3)."
+  }
+
+  assert {
+    condition = alltrue([
+      one(aws_cloudtrail.organization.event_selector).read_write_type == "All",
+      one(aws_cloudtrail.organization.event_selector).include_management_events,
+      length(one(aws_cloudtrail.organization.event_selector).data_resource) == 0,
+    ])
+    error_message = "The trail must record every management event and no data event (ADR-1006 decision 3)."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.organization.s3_bucket_name == "ncode-audit-cloudtrail-222222222222"
+    error_message = "The trail must deliver to the bucket in ncode-audit."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.organization.kms_key_id == aws_kms_key.trail.arn
+    error_message = "The trail must encrypt its log files with the trail key."
+  }
+
+  assert {
+    condition     = aws_kms_key.trail.enable_key_rotation && aws_kms_alias.trail.name == "alias/ncode-audit-cloudtrail"
+    error_message = "The trail key must rotate and be named alias/ncode-audit-cloudtrail."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_kms_key.trail.policy).Statement :
+      s.Condition.StringEquals["aws:SourceArn"] == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization"
+      if try(s.Principal.Service, "") == "cloudtrail.amazonaws.com"
+    ])
+    error_message = "The trail key must let CloudTrail use it only for the organization trail."
+  }
+}
+
+run "trail_bucket" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.trail.bucket == "ncode-audit-cloudtrail-222222222222" && aws_s3_bucket.trail.force_destroy == false
+    error_message = "The trail bucket must be named for ncode-audit and never be force-destroyed."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_s3_bucket_public_access_block.trail.block_public_acls,
+      aws_s3_bucket_public_access_block.trail.block_public_policy,
+      aws_s3_bucket_public_access_block.trail.ignore_public_acls,
+      aws_s3_bucket_public_access_block.trail.restrict_public_buckets,
+      aws_s3_bucket_ownership_controls.trail.rule[0].object_ownership == "BucketOwnerEnforced",
+      aws_s3_bucket_versioning.trail.versioning_configuration[0].status == "Enabled",
+    ])
+    error_message = "The trail bucket must block public access, disable ACLs and keep every version."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_server_side_encryption_configuration.trail.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == aws_kms_key.trail.arn
+    error_message = "The trail bucket must encrypt its objects with the trail key."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement :
+      s.Principal == { Service = "cloudtrail.amazonaws.com" } && s.Condition.StringEquals["aws:SourceArn"] == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization"
+      if s.Effect == "Allow"
+    ])
+    error_message = "The trail bucket must allow only CloudTrail, and only for the organization trail."
+  }
+
+  assert {
+    condition = toset(one([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement : s.Resource if s.Sid == "AllowCloudTrailToWriteLogs"
+      ])) == toset([
+      "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/AWSLogs/111111111111/*",
+      "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/AWSLogs/o-exampleorg1/*",
+    ])
+    error_message = "CloudTrail must write only under the management account's and the organization's AWSLogs prefixes."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement :
+      s.Effect == "Deny" && s.Action == "s3:PutObject" && s.Condition.StringNotEquals["aws:PrincipalServiceName"] == "cloudtrail.amazonaws.com"
+    ])
+    error_message = "The trail bucket must deny every write not made by CloudTrail."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement :
+      s.Effect == "Deny" && s.Action == "s3:*" && try(s.Condition.Bool["aws:SecureTransport"], "") == "false"
+    ])
+    error_message = "The trail bucket must refuse requests made without TLS."
+  }
+}
+
+run "service_control_policies" {
+  command = plan
+
+  variables {
+    additional_regions = ["eu-central-1"]
+  }
+
+  assert {
+    condition     = toset(keys(aws_organizations_policy.member_accounts)) == toset(["guardrails", "regions", "trail"])
+    error_message = "The organization must have the guardrails, regions and trail service control policies."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in aws_organizations_policy.member_accounts : p.type == "SERVICE_CONTROL_POLICY"
+    ])
+    error_message = "Each policy must be a service control policy."
+  }
+
+  assert {
+    condition = alltrue([
+      for a in aws_organizations_policy_attachment.member_accounts : a.target_id == "r-exam"
+    ]) && length(aws_organizations_policy_attachment.member_accounts) == 3
+    error_message = "Each policy must be attached to the organization's root, which bounds every member account (ADR-1006 decision 5)."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement : s.Action if s.Sid == "DenyLeavingTheOrganization"
+    ]) == "organizations:LeaveOrganization"
+    error_message = "A policy must deny leaving the organization."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement :
+      s.Action == "*" && s.Condition.StringLike["aws:PrincipalArn"] == "arn:aws:iam::*:root" if s.Sid == "DenyTheRootUser"
+    ])
+    error_message = "A policy must deny the root user every action."
+  }
+
+  assert {
+    condition = toset(one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement : s.Action if s.Sid == "DenyIamUsersAndAccessKeys"
+    ])) == toset(["iam:CreateAccessKey", "iam:CreateUser"])
+    error_message = "A policy must deny creating an IAM user or an access key."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement :
+      toset(s.Action) == toset(["rolesanywhere:CreateTrustAnchor", "rolesanywhere:DeleteTrustAnchor", "rolesanywhere:DisableTrustAnchor", "rolesanywhere:EnableTrustAnchor", "rolesanywhere:UpdateTrustAnchor"])
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+      if s.Sid == "DenyTrustAnchorChangesButByAdministrators"
+    ])
+    error_message = "A policy must deny trust anchor changes to every principal but the administrators' role."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
+      s.Resource == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization" && toset(s.Action) == toset(["cloudtrail:DeleteTrail", "cloudtrail:PutEventSelectors", "cloudtrail:PutInsightSelectors", "cloudtrail:StopLogging", "cloudtrail:UpdateTrail"])
+      if s.Sid == "DenyTrailChanges"
+    ])
+    error_message = "A policy must deny stopping, deleting or changing the organization trail."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
+      s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222" && toset(s.Action) == toset(["s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:PutBucketAcl", "s3:PutBucketOwnershipControls", "s3:PutBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutBucketVersioning", "s3:PutEncryptionConfiguration", "s3:PutLifecycleConfiguration"])
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::222222222222:role/OrganizationAccountAccessRole"
+      if s.Sid == "DenyTrailBucketChangesButByThisRoot"
+    ])
+    error_message = "A policy must deny deleting or changing the trail bucket to every principal but ncode-audit's role this root applies through (ADR-1010)."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
+      s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/*" && toset(s.Action) == toset(["s3:DeleteObject", "s3:DeleteObjectVersion"])
+      if s.Sid == "DenyTrailLogDeletion"
+    ])
+    error_message = "A policy must deny deleting the trail's log files."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["regions"].content).Statement :
+      s.Condition.StringNotEquals["aws:RequestedRegion"] == ["eu-central-1", "us-west-2"] && toset(s.NotAction) == toset([
+        "a4b:*", "acm:*", "aws-marketplace-management:*", "aws-marketplace:*", "aws-portal:*", "budgets:*", "ce:*",
+        "chime:*", "cloudfront:*", "config:*", "cur:*", "directconnect:*", "ec2:DescribeRegions",
+        "ec2:DescribeTransitGateways", "ec2:DescribeVpnGateways", "fms:*", "globalaccelerator:*", "health:*", "iam:*",
+        "importexport:*", "kms:*", "mobileanalytics:*", "networkmanager:*", "organizations:*", "pricing:*", "route53:*",
+        "route53domains:*", "route53-recovery-cluster:*", "route53-recovery-control-config:*",
+        "route53-recovery-readiness:*", "s3:GetAccountPublic*", "s3:ListAllMyBuckets", "s3:ListMultiRegionAccessPoints",
+        "s3:PutAccountPublic*", "shield:*", "sts:*", "support:*", "trustedadvisor:*", "waf-regional:*", "waf:*",
+        "wafv2:*", "wellarchitected:*",
+      ])
+      if s.Sid == "DenyOutsideTheRegionsInUse"
+    ])
+    error_message = "A policy must deny every action outside aws_region and additional_regions, except the global services."
+  }
+}
+
+run "additional_regions_are_region_codes" {
+  command = plan
+
+  variables {
+    additional_regions = ["eu-central-1a"]
+  }
+
+  expect_failures = [var.additional_regions]
+}
+
+run "administrators" {
+  command = plan
+
+  assert {
+    condition     = aws_identitystore_group.administrators.display_name == "administrators" && aws_identitystore_group.administrators.identity_store_id == "d-1111111111"
+    error_message = "The administrators' group must be named administrators, in the instance's identity store (ADR-1005 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_ssoadmin_permission_set.administrators.name == "AdministratorAccess",
+      aws_ssoadmin_permission_set.administrators.session_duration == "PT1H",
+      aws_ssoadmin_permission_set.administrators.instance_arn == "arn:aws:sso:::instance/ssoins-1111111111111111",
+    ])
+    error_message = "The permission set must be AdministratorAccess, with one-hour sessions (ADR-1009 decision 4)."
+  }
+
+  assert {
+    condition     = aws_ssoadmin_managed_policy_attachment.administrators.managed_policy_arn == "arn:aws:iam::aws:policy/AdministratorAccess"
+    error_message = "The permission set must grant AWS's managed policy AdministratorAccess."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_ssoadmin_account_assignment.administrators_management.principal_type == "GROUP",
+      aws_ssoadmin_account_assignment.administrators_management.principal_id == aws_identitystore_group.administrators.group_id,
+      aws_ssoadmin_account_assignment.administrators_management.target_type == "AWS_ACCOUNT",
+      aws_ssoadmin_account_assignment.administrators_management.target_id == "111111111111",
+      aws_ssoadmin_account_assignment.administrators_management.permission_set_arn == aws_ssoadmin_permission_set.administrators.arn,
+    ])
+    error_message = "The administrators' group must be assigned to ncode-mgmt with the permission set."
+  }
+}
+
+run "identity_center_import_holds_identity_center_ids" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-1111111111111111"
+      identity_store_id  = "d-1111111111"
+      group_id           = "not-a-group-id"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "identity_center_import_refuses_a_bad_instance_arn" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-111"
+      identity_store_id  = "d-1111111111"
+      group_id           = "11111111-2222-3333-4444-555555555555"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "identity_center_import_refuses_a_bad_identity_store_id" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-1111111111111111"
+      identity_store_id  = "d-111111111"
+      group_id           = "11111111-2222-3333-4444-555555555555"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "identity_center_import_refuses_a_bad_permission_set_arn" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-1111111111111111"
+      identity_store_id  = "d-1111111111"
+      group_id           = "11111111-2222-3333-4444-555555555555"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "organization_budget" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      aws_budgets_budget.organization.budget_type == "COST",
+      aws_budgets_budget.organization.time_unit == "MONTHLY",
+      aws_budgets_budget.organization.limit_unit == "USD",
+      tonumber(aws_budgets_budget.organization.limit_amount) == 20,
+      length(aws_budgets_budget.organization.cost_filter) == 0,
+    ])
+    error_message = "The budget must be one monthly cost budget of 20 USD over the whole organization (ADR-1007 decisions 1 and 3)."
+  }
+
+  assert {
+    condition = toset([
+      for n in aws_budgets_budget.organization.notification : n.notification_type
+      if n.comparison_operator == "GREATER_THAN" && n.threshold == 100 && n.threshold_type == "PERCENTAGE"
+    ]) == toset(["ACTUAL", "FORECASTED"])
+    error_message = "The budget must alert when actual spend and when forecast spend pass the amount (ADR-1007 decision 1)."
+  }
+
+  assert {
+    condition = alltrue([
+      for n in aws_budgets_budget.organization.notification :
+      nonsensitive(n.subscriber_email_addresses == toset(["owner+aws-budget@example.com"])) && try(length(n.subscriber_sns_topic_arns), 0) == 0
+    ])
+    error_message = "Each alert must go to budget_alert_email alone (ADR-1007 decision 4)."
+  }
+}
+
+run "budget_alert_email_is_a_sub_address" {
+  command = plan
+
+  variables {
+    budget_alert_email = "owner@example.com"
+  }
+
+  expect_failures = [var.budget_alert_email]
+}
+
+run "budget_alert_email_is_off_ncode_groups_domains" {
+  command = plan
+
+  variables {
+    budget_alert_email = "owner+aws-budget@ncode.io"
+  }
+
+  expect_failures = [var.budget_alert_email]
 }

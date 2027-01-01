@@ -38,6 +38,10 @@ act on live state.
   `.terraform.lock.hcl` pins every provider with checksums for every platform.
 - Providers take their credentials from the environment only, and a comment says which variable supplies them.
 - Tests use `mock_provider` for every provider and `command = plan`.
+- A root's tests leave each variable that gates an `import` block unset, or set it only in a run that expects that
+  variable's validation to fail, which stops before the import: `tofu test` with `mock_provider` panics on an
+  `import` block it plans ("Importing is not supported in testing context"). `tofu test` also skips every run after
+  the first one that fails, so a check that a test fails when a rule is loosened loosens one rule at a time.
 - Every root's `README.md` ends with the section between `BEGIN_TF_DOCS` and `END_TF_DOCS`, which terraform-docs
   generates and `validate` checks: regenerate it, never edit it by hand.
 

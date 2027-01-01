@@ -62,3 +62,51 @@ variable "state_passphrase" {
     error_message = "state_passphrase must be at least 32 characters."
   }
 }
+
+variable "additional_regions" {
+  description = "Regions other than aws_region that member accounts may use. The service control policies deny every other Region but to the global services."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for region in var.additional_regions : can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", region))])
+    error_message = "additional_regions must hold only AWS Region codes, such as eu-central-1."
+  }
+}
+
+variable "identity_center_import" {
+  description = "IDs of the IAM Identity Center instance, identity store, administrators group and AdministratorAccess permission set made by hand before the first apply, which import blocks adopt. Null once they are in the state."
+  type = object({
+    instance_arn       = string
+    identity_store_id  = string
+    group_id           = string
+    permission_set_arn = string
+  })
+  default = null
+
+  validation {
+    condition = var.identity_center_import == null ? true : alltrue([
+      can(regex("^arn:aws:sso:::instance/ssoins-[a-zA-Z0-9.-]{16}$", var.identity_center_import.instance_arn)),
+      can(regex("^d-[0-9a-f]{10}$", var.identity_center_import.identity_store_id)),
+      can(regex("^([0-9a-f]{10}-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", var.identity_center_import.group_id)),
+      can(regex("^arn:aws:sso:::permissionSet/ssoins-[a-zA-Z0-9.-]{16}/ps-[a-zA-Z0-9.-]{16}$", var.identity_center_import.permission_set_arn)),
+    ])
+    error_message = "identity_center_import must hold an instance ARN, an identity store ID, a group ID and a permission set ARN, as aws sso-admin and aws identitystore print them, or be null."
+  }
+}
+
+variable "budget_alert_email" {
+  description = "Address the organization's budget alerts go to: the recovery mailbox's sub-address for them, off NCode Group's domains (ADR-1007)."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@+[:space:]]+\\+aws-budget@[^@[:space:]]+$", var.budget_alert_email))
+    error_message = "budget_alert_email must be the recovery mailbox's sub-address <mailbox>+aws-budget@<domain>."
+  }
+
+  validation {
+    condition     = !can(regex("@(ncode\\.io|nidentity\\.io|ncodegroup\\.com|ncodegroup\\.net)$", lower(var.budget_alert_email)))
+    error_message = "budget_alert_email must be off NCode Group's domains (ADR-1007 decision 4)."
+  }
+}
