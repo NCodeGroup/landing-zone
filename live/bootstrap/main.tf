@@ -591,6 +591,13 @@ locals {
 
   # Each import block adopts its resource only while identity_center_import is set.
   identity_center_import = var.identity_center_import == null ? {} : { this = var.identity_center_import }
+
+  # Every member account of the organization, by name, with its ID: the administrators' group is assigned to each
+  # one with the permission set, so the access portal lists it (ADR-1012). An account that joins the organization
+  # gets one more entry here.
+  member_accounts = {
+    (local.audit_account_name) = aws_organizations_account.audit.id
+  }
 }
 
 import {
@@ -661,6 +668,21 @@ resource "aws_ssoadmin_account_assignment" "administrators_management" {
   lifecycle {
     prevent_destroy = true
   }
+
+  depends_on = [aws_ssoadmin_managed_policy_attachment.administrators]
+}
+
+# The group's assignment to each member account, which only this root makes or removes, never the console. OpenTofu
+# still reaches ncode-audit through OrganizationAccountAccessRole (ADR-1012).
+resource "aws_ssoadmin_account_assignment" "administrators_member" {
+  for_each = local.member_accounts
+
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
+  principal_type     = "GROUP"
+  principal_id       = aws_identitystore_group.administrators.group_id
+  target_type        = "AWS_ACCOUNT"
+  target_id          = each.value
 
   depends_on = [aws_ssoadmin_managed_policy_attachment.administrators]
 }
