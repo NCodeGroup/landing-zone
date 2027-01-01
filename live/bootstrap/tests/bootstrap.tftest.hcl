@@ -417,7 +417,8 @@ run "service_control_policies" {
   assert {
     condition = one([
       for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement :
-      length(s.Action) == 5 && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+      toset(s.Action) == toset(["rolesanywhere:CreateTrustAnchor", "rolesanywhere:DeleteTrustAnchor", "rolesanywhere:DisableTrustAnchor", "rolesanywhere:EnableTrustAnchor", "rolesanywhere:UpdateTrustAnchor"])
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
       if s.Sid == "DenyTrustAnchorChangesButByAdministrators"
     ])
     error_message = "A policy must deny trust anchor changes to every principal but the administrators' role."
@@ -436,10 +437,10 @@ run "service_control_policies" {
     condition = one([
       for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
       s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222" && toset(s.Action) == toset(["s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:PutBucketAcl", "s3:PutBucketOwnershipControls", "s3:PutBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutBucketVersioning", "s3:PutEncryptionConfiguration", "s3:PutLifecycleConfiguration"])
-      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/OrganizationAccountAccessRole"
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::222222222222:role/OrganizationAccountAccessRole"
       if s.Sid == "DenyTrailBucketChangesButByThisRoot"
     ])
-    error_message = "A policy must deny deleting or changing the trail bucket to every principal but the role this root applies through."
+    error_message = "A policy must deny deleting or changing the trail bucket to every principal but ncode-audit's role this root applies through (ADR-1010)."
   }
 
   assert {
@@ -454,7 +455,16 @@ run "service_control_policies" {
   assert {
     condition = one([
       for s in jsondecode(aws_organizations_policy.member_accounts["regions"].content).Statement :
-      s.Condition.StringNotEquals["aws:RequestedRegion"] == ["eu-central-1", "us-west-2"] && contains(s.NotAction, "iam:*") && contains(s.NotAction, "sts:*") && contains(s.NotAction, "organizations:*")
+      s.Condition.StringNotEquals["aws:RequestedRegion"] == ["eu-central-1", "us-west-2"] && toset(s.NotAction) == toset([
+        "a4b:*", "acm:*", "aws-marketplace-management:*", "aws-marketplace:*", "aws-portal:*", "budgets:*", "ce:*",
+        "chime:*", "cloudfront:*", "config:*", "cur:*", "directconnect:*", "ec2:DescribeRegions",
+        "ec2:DescribeTransitGateways", "ec2:DescribeVpnGateways", "fms:*", "globalaccelerator:*", "health:*", "iam:*",
+        "importexport:*", "kms:*", "mobileanalytics:*", "networkmanager:*", "organizations:*", "pricing:*", "route53:*",
+        "route53domains:*", "route53-recovery-cluster:*", "route53-recovery-control-config:*",
+        "route53-recovery-readiness:*", "s3:GetAccountPublic*", "s3:ListAllMyBuckets", "s3:ListMultiRegionAccessPoints",
+        "s3:PutAccountPublic*", "shield:*", "sts:*", "support:*", "trustedadvisor:*", "waf-regional:*", "waf:*",
+        "wafv2:*", "wellarchitected:*",
+      ])
       if s.Sid == "DenyOutsideTheRegionsInUse"
     ])
     error_message = "A policy must deny every action outside aws_region and additional_regions, except the global services."

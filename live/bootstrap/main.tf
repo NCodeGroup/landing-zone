@@ -427,6 +427,7 @@ locals {
   # The role AWS IAM Identity Center makes in each account for the administrators' permission set.
   administrator_role_arn       = "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${local.administrator_permission_set}_*"
   administrator_permission_set = "AdministratorAccess"
+  administrator_policy_arn     = "arn:aws:iam::aws:policy/AdministratorAccess"
 
   allowed_regions = sort(distinct(concat([var.aws_region], var.additional_regions)))
 
@@ -509,7 +510,7 @@ locals {
           ]
           Resource = local.trail_bucket_arn
           Condition = {
-            ArnNotLike = { "aws:PrincipalArn" = "arn:aws:iam::*:role/${local.audit_access_role}" }
+            ArnNotLike = { "aws:PrincipalArn" = "arn:aws:iam::${aws_organizations_account.audit.id}:role/${local.audit_access_role}" }
           }
         },
         {
@@ -587,7 +588,7 @@ import {
   for_each = local.identity_center_import
 
   to = aws_ssoadmin_managed_policy_attachment.administrators
-  id = "arn:aws:iam::aws:policy/AdministratorAccess,${each.value.permission_set_arn},${each.value.instance_arn}"
+  id = "${local.administrator_policy_arn},${each.value.permission_set_arn},${each.value.instance_arn}"
 }
 
 import {
@@ -619,7 +620,7 @@ resource "aws_ssoadmin_permission_set" "administrators" {
 resource "aws_ssoadmin_managed_policy_attachment" "administrators" {
   instance_arn       = local.sso_instance_arn
   permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
-  managed_policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+  managed_policy_arn = local.administrator_policy_arn
 
   lifecycle {
     prevent_destroy = true

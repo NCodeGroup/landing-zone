@@ -11,15 +11,17 @@
 stopping, deleting or changing the organization's trail and its bucket. The `bootstrap` root manages the bucket's
 settings in `ncode-audit`: its public access block, ownership controls, versioning, encryption and policy
 ([main.tf](../../live/bootstrap/main.tf)). It reaches that account by assuming `OrganizationAccountAccessRole`, the
-role AWS Organizations creates in each account it creates, so the principal of every request it makes there is that
-role, whoever signed in.
+role AWS Organizations creates in each account it creates, so the principal of every request it makes there is
+`ncode-audit`'s copy of that role, whoever signed in. [#9](https://github.com/NCodeGroup/landing-zone/issues/9) adds
+the policy to the root, with the trail and its bucket.
 
 ## Decision
 
 The statement of the `ncode-trail` policy that denies deleting the trail bucket and changing its policy, ACL,
 ownership controls, public access block, versioning, encryption and lifecycle applies to every principal but
-`OrganizationAccountAccessRole`. Every other statement of ADR-1006 decision 5 holds as written, and deleting the
-trail's log files stays denied to every principal, that role included.
+`OrganizationAccountAccessRole` in `ncode-audit`, named by its full ARN with that account's ID, so the role of the
+same name in every other member account stays bound. Every other statement of ADR-1006 decision 5 holds as written,
+and deleting the trail's log files stays denied to every principal, that role included.
 
 ## Options considered
 
@@ -28,7 +30,10 @@ trail's log files stays denied to every principal, that role included.
 - **Exempt the administrators' IAM Identity Center role, as for trust anchors.** The administrators reach
   `ncode-audit` through `OrganizationAccountAccessRole`, so the principal of their requests is that role, and the
   exemption would never match. Rejected.
-- **Chosen:** exempt the role the root applies through, and only for the bucket's settings.
+- **Exempt `OrganizationAccountAccessRole` in every account.** AWS Organizations creates that role in each account
+  it creates, so the exemption would free every member account's copy of it, while the root applies through
+  `ncode-audit`'s alone. Rejected.
+- **Chosen:** exempt `ncode-audit`'s role the root applies through, and only for the bucket's settings.
 
 ## Consequences
 
