@@ -710,6 +710,19 @@ run "bastion_certificate_cn_has_no_wildcard" {
   expect_failures = [var.bastion_certificate_cn]
 }
 
+run "bastion_certificate_cn_may_be_an_email_address" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "bastion@example.com"
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.bastion_read.assume_role_policy).Statement[0].Condition.StringEquals["aws:PrincipalTag/x509Subject/CN"] == "bastion@example.com"
+    error_message = "The bastion's roles must trust the certificate whose common name is the email address given."
+  }
+}
+
 run "bastion_certificate_cn_of_64_characters_is_enough" {
   command = plan
 
