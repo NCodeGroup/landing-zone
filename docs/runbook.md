@@ -241,10 +241,10 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 12. **Each later apply,** once its pull request has merged: in a new shell in `live/bootstrap`, set `AWS_PROFILE`, run
     `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email`,
     `TF_VAR_budget_alert_email`, `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as
-    step 6 does; the passphrase and the organization ID aren't needed again. While `tofu state list` lists no
-    `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so the
-    apply adopts the IAM Identity Center resources. Then run `tofu init`, `tofu plan -out bootstrap.tfplan`, review
-    the plan, `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`.
+    step 6 does; the passphrase and the organization ID aren't needed again. Run `tofu init`. While `tofu state list`
+    lists no `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so
+    the apply adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
+    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`.
     - Who: the owner.
     - Check: a `tofu plan` after the apply reports no changes.
 
