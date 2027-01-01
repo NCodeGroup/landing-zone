@@ -501,12 +501,17 @@ new account in a change of its own.
 
 ### Open the Account
 
-1. **Sign up** at Cloudflare with the login email `<mailbox>+ncode-cloudflare@<domain>`, on the Free plan, which needs
-   no payment method.
+1. **Create the account** under the owner's own Cloudflare login: under *Accounts*, *Create Account*, named
+   `NCode Group`, on the Free plan, which needs no payment method. Cloudflare refuses a sub-address of an email that
+   already has a login, so the owner's login uses the recovery mailbox itself, as
+   [ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md) decision 3 allows. One login can create up to
+   five more Free accounts once it is seven days old
+   ([Cloudflare](https://developers.cloudflare.com/fundamentals/account/create-account/), read 2027-01-01), and each
+   account has its own zones, members, billing and account-owned tokens.
    - Who: the owner.
-   - Check: the owner signs in to the new account, and its profile shows the sub-address as its email.
-2. **Secure the sign-in.** Under *My Profile*, *Authentication*, add a hardware security key or a passkey as the
-   two-factor method, and keep the backup codes offline. The second owner's login is a member of their own, added by
+   - Check: the dashboard's account list shows `NCode Group` beside the personal account, and it holds no zone.
+2. **Secure the sign-in,** which opens both accounts. Under *My Profile*, *Authentication*, add a hardware security key
+   or a passkey as the two-factor method, and keep the backup codes offline. The second owner's login is a member of their own, added by
    the account's members as code, never this login.
    - Who: the owner.
    - Check: signing in again asks for the security key, and the backup codes are in the offline store.
@@ -523,12 +528,13 @@ new account in a change of its own.
    two files outside every clone.
    - Who: the owner.
    - Check: each file holds as many records as the zone's *DNS* page lists.
-5. **Turn DNSSEC off.** Delete each zone's DS records from `local.domains` in `live/registrar/main.tf`, in a pull
-   request, and apply it once it merges, as section 8's step 6 says; wait at least two hours,
-   twice the one-hour TTL of a DS record in `.io` (read 2026-12-31); then disable DNSSEC in each zone of the personal
-   account.
+5. **Turn DNSSEC off,** for one zone at a time, `ncode.io` first, since step 7 adds `nidentity.io` only once
+   `ncode.io` is active. Delete the zone's DS records from `local.domains` in `live/registrar/main.tf`, in a pull
+   request, and apply it once it merges, as section 8's step 6 says; wait at least two hours from when the `.io`
+   registry stops listing them, twice the one-hour TTL of a DS record in `.io` (read 2026-12-31); then disable DNSSEC
+   in the zone of the personal account.
    - Who: the owner.
-   - Check: `nslookup -type=DS <zone> 1.1.1.1` finds no DS record, and each zone's *DNSSEC* page in the personal
+   - Check: `nslookup -type=DS <zone> 1.1.1.1` finds no DS record, and the zone's *DNSSEC* page in the personal
      account reads *Disabled*.
 
 ### Move Each Zone
@@ -537,7 +543,8 @@ new account in a change of its own.
    Cloudflare finds by scanning. Copy the zone's settings, rules and Email Routing that step 3 listed.
    - Who: the owner.
    - Check: the new zone's records match step 4's file, record for record, and it is *Pending*.
-7. **Add `nidentity.io` to the new account** through the platform's repository: its owner applies the change that
+7. **Add `nidentity.io` to the new account** once `ncode.io` is active there, since Cloudflare refuses a new account a
+   second pending zone (error 1118, seen 2027-01-01), through the platform's repository: its owner applies the change that
    points its roots' `cloudflare_account_id` at the new account, which creates the zone, its records, its Email
    Routing and its CI tokens there.
    - Who: the owner, through the platform repository's own change.
@@ -564,6 +571,46 @@ new account in a change of its own.
     - Who: the owner.
     - Check: the personal account's *API Tokens* page lists no token that names either zone, and the platform's next
       CI run passes with the new tokens.
+
+### The Bastion's Tokens
+
+12. **Make the two tokens** of
+    [ADR-1014](decisions/1014-the-bastion-reads-cloudflare-with-one-token-and-changes-it-with-another.md) in NCode
+    Group's account, under *Manage Account*, *Account API Tokens*, each for that account and all its zones, expiring
+    after a year. `ncode-bastion-read` has these permissions, each *Read*:
+    - Zone: Analytics, Bot Management, Cache Settings, Config Settings, Custom Errors, Custom Pages, DNS, Dynamic URL
+      Redirects, Email Routing Rules, Email Security DMARC Reports, Firewall Services, Health Checks, HTTP DDoS Managed
+      Ruleset, Load Balancers, Managed headers, Origin, Page Rules, Response Compression, SSL and Certificates, Workers
+      Routes, Zone, Zone DNS Settings, Zone Settings, Zone Transform Rules and Zone WAF.
+    - Account: Account Analytics, Account API Tokens, Account DNS Settings, Account Firewall Access Rules, Account Rule
+      Lists, Account Rulesets, Account WAF, Account: SSL and Certificates, Audit Logs, Billing, Email Routing Addresses,
+      Load Balancing: Monitors and Pools, Mass URL Redirects, Notifications, Registrar Domains and Transform Rules; and
+      the metadata of D1, Pages, Queues, Workers, Workers KV Storage and Workers R2 Storage.
+
+    `ncode-bastion-change` has those too, and *Write* on the same zone permissions but Analytics, Email Security DMARC
+    Reports, Workers Routes and Zone; the zone permission Cache Purge; and *Write* on the account's Firewall Access Rules,
+    Rule Lists, Rulesets, WAF, Load Balancing: Monitors and Pools, Mass URL Redirects and Transform Rules. Never give
+    either one *Account Settings*, which also reads Turnstile's secrets.
+    - Who: the owner.
+    - Check: *Account API Tokens* lists both, each with its expiry date and NCode Group's account alone.
+13. **Keep them on the bastion,** each in a file with mode 600 that sets `CLOUDFLARE_ACCOUNT_ID` and
+    `CLOUDFLARE_API_TOKEN`: the read token in `~/.config/ncode/cloudflare.env`, which the bastion's `tofu` command loads
+    in NCode Group's clones, and the change token in `~/.config/ncode/change/cloudflare.env`, which nothing loads by
+    itself. To make a justified change, load the change token in one PowerShell, and close it afterwards:
+
+    ```powershell
+    $file = Join-Path $HOME '.config/ncode/change/cloudflare.env'
+    $env:CLOUDFLARE_API_TOKEN = (Get-Content -Raw -LiteralPath $file | ConvertFrom-StringData).CLOUDFLARE_API_TOKEN.Trim("'")
+    ```
+
+    - Who: the owner, on the bastion.
+    - Check: with the read token, listing a zone's DNS records succeeds and adding one is refused; with the change token,
+      adding and deleting a test record succeeds, and adding an API token is refused.
+14. **Replace both each year,** before they expire: *Roll* each token on the same page, write its new value over its
+    file, and set its new expiry date. Delete a token there at once when it may have been taken, then compare each zone's
+    records with their code or the last export, and read the account's *Audit Log* for what the token did.
+    - Who: the owner.
+    - Check: step 13's check passes with the new values, or the page no longer lists the deleted token.
 
 ### Rollback
 

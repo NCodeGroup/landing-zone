@@ -1,6 +1,6 @@
 # 1011. The owner's bastion reads every AWS account without a sign-in, and changes workload accounts only within guardrails
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1014)
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
 - **Amends:** 1006 and 1009
