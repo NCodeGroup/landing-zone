@@ -13,8 +13,8 @@ records change there when its zone moves. What the API can't set, or sets only w
 auto-renew, the contacts, the registrar lock and WHOIS privacy, stays on Porkbun's website, as the runbook's
 [Porkbun section](../../docs/runbook.md#6-porkbun-the-accounts-settings-and-its-second-owner) says.
 
-The owner applies it by hand, from their own machine, with a Porkbun API key limited to these domains and to the
-`domains` permission, and with short-lived AWS credentials for the state, which is in the audit account's bucket and
+The owner applies it by hand, from their own machine, with a Porkbun API key that has the `domains` permission alone
+besides `read`, and with short-lived AWS credentials for the state, which is in the audit account's bucket and
 encrypted with its KMS key; no workflow holds a Porkbun key
 ([ADR-1009](../../docs/decisions/1009-owner-applies-roots-with-short-lived-credentials.md),
 [ADR-1013](../../docs/decisions/1013-the-registrar-root-applies-with-a-porkbun-api-key.md)). The numbered steps are in

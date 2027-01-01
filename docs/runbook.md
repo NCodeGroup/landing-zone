@@ -689,12 +689,11 @@ another account keeps a domain's nameservers and DS records, so the root applies
 move; only the key it applies with changes.
 
 1. **Make the key** in NCode Group's account, once section 2 has moved the domains: under *Account*, *API Access*,
-   create a key named `ncode-registrar` with the permission `domains` alone besides `read`, which every key has, the
-   domains of section 2's table as its domain list, and the bastion's public IP address as its IP list. Never give it
-   `purchase`, `funding` or `account`. Store its two parts in the password manager.
+   create a key named `ncode-registrar` with the permission `domains` alone besides `read`, which every key has, and
+   leave its domain list and its IP list empty, as ADR-1013 decision 2 says. Never give it `purchase`, `funding` or
+   `account`. Store its two parts in the password manager.
    - Who: the owner.
-   - Check: the key's settings list the permissions `read` and `domains` and no other, the domains of section 2's
-     table and one IP address.
+   - Check: the key's settings list the permissions `read` and `domains` and no other.
 2. **Keep it on the bastion,** in a file outside every clone that only the bastion's user can read:
 
    ```powershell
@@ -710,8 +709,8 @@ move; only the key it applies with changes.
    - Who: the owner, on the bastion.
    - Check: `ls -l $file` shows `-rw-------` and the bastion's user, and no other copy of the key is on the bastion.
 3. **A key for one apply,** from any machine but the bastion, or from the personal account before section 2's move:
-   make a key as step 1 does, in the account that holds the domains, limited to that machine's public IP address, enter
-   it in step 4's shell, and delete it under *API Access* once the apply is done.
+   make a key as step 1 does, in the account that holds the domains, enter it in step 4's shell, and delete it under
+   *API Access* once the apply is done.
    - Who: the owner.
    - Check: *API Access* lists no key but `ncode-registrar`.
 4. **The shell.** Open a new PowerShell in the clone's `live/registrar` folder and give it the credentials and the
@@ -749,9 +748,8 @@ move; only the key it applies with changes.
    6's step 2 says, make and keep the key with steps 1 and 2, and run `tofu plan` in step 4's shell.
    - Who: the owner.
    - Check: the plan reports no changes.
-8. **Replace the key** each year, and whenever the bastion or its public IP address changes: make a new key as step 1
-   does, write it over the file with step 2, run `tofu plan` in step 4's shell, and delete the old key under *API
-   Access*.
+8. **Replace the key** each year, and whenever the bastion changes: make a new key as step 1 does, write it over the
+   file with step 2, run `tofu plan` in step 4's shell, and delete the old key under *API Access*.
    - Who: the owner.
    - Check: the plan reports no changes, and *API Access* lists one key, the new one.
 9. **Revoke the key** at once when it may have been taken: delete it under *API Access*, or revoke it from the bastion
@@ -765,7 +763,8 @@ move; only the key it applies with changes.
    Remove-Item -LiteralPath $file
    ```
 
-   Then compare each domain with `local.domains` as step 6's check does, and read each domain's contacts, auto-renew
-   and transfer settings on the website, since the key could change them.
+   Then compare each domain with `local.domains` as step 6's check does, and read the contacts, auto-renew and
+   transfer settings of every domain the account holds on the website, since the key could change them from any
+   address.
    - Who: the owner.
    - Check: *API Access* no longer lists the key, and each domain's nameservers and DS records match `local.domains`.

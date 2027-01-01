@@ -1,4 +1,4 @@
-# 1013. The owner applies the registrar root with a Porkbun API key limited to NCode Group's domains and the bastion
+# 1013. The owner applies the registrar root with a Porkbun API key limited to the domains permission
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
@@ -29,23 +29,26 @@ registrar, and a push into another Porkbun account is made on the website
    leaves the whole registrar account to the runbook: auto-renew, the contacts, the registrar lock, WHOIS privacy and
    each domain's API access stay runbook steps on the website.
 2. **The key:** the root applies with a Porkbun API key, the one long-lived key the landing zone holds. This amends
-   ADR-1009 decision 4, which allows none and none in a file. The key belongs to NCode Group's account, is limited to
-   NCode Group's domains and to the bastion's public IP address, and has the permission `domains` alone besides
-   `read`. It never has `purchase`, `funding` or `account`.
+   ADR-1009 decision 4, which allows none and none in a file. The key belongs to NCode Group's account and has the
+   permission `domains` alone besides `read`. It never has `purchase`, `funding` or `account`. The owner decided on
+   2027-01-01 not to limit it to domains or to source IP addresses, and accepts what that leaves open: the key works
+   from any address, and on every domain the account holds whose API access is on, not only on the domains of the
+   root's list.
 3. **Where it lives:** the owner's bastion ([ADR-1011](1011-the-bastion-reads-without-a-sign-in.md)) may keep it in a
    file outside every clone that only its user can read. From any other machine, and from the personal account before
-   the domains move into NCode Group's, the owner makes a key for one apply, limited the same way to that machine's
-   address, enters it by hand in the shell that applies, and deletes it at Porkbun afterwards. No workflow holds a
-   Porkbun key.
-4. **What someone who takes the key can do:** only from the bastion's address and only on NCode Group's domains,
-   replace a domain's nameservers, which sends its DNS and mail elsewhere; add or delete its DS records, which breaks
-   or removes its DNSSEC; change its contacts and glue records; turn its auto-renew off, so it would lapse at its
-   expiry; change its transfer settings; move it to a Cloudflare account; and download the certificates Porkbun
+   the domains move into NCode Group's, the owner makes a key for one apply, with the same permissions, enters it by
+   hand in the shell that applies, and deletes it at Porkbun afterwards; a key made in the personal account also
+   reaches that account's other domains whose API access is on, until it is deleted. No workflow holds a Porkbun key.
+4. **What someone who takes the key can do:** from any address, and on every domain of the account whose API access
+   is on, replace a domain's nameservers, which sends its DNS and mail elsewhere; add or delete its DS records, which
+   breaks or removes its DNSSEC; change its contacts and glue records; turn its auto-renew off, so it would lapse at
+   its expiry; change its transfer settings; move it to a Cloudflare account; and download the certificates Porkbun
    issued for it. It can't buy, renew or charge anything, add credit, change the account, unlock a domain or start a
    transfer away.
 5. **Revocation:** the owner deletes the key under *API Access* on Porkbun's website, or revokes it with its own
-   credentials through the API's `apikey/revoke` call, then compares each domain with the root's code. The runbook's
-   registrar section numbers these steps, and the replacement of the key each year.
+   credentials through the API's `apikey/revoke` call, then compares each domain with the root's code and reads every
+   domain's contacts, auto-renew and transfer settings. The runbook's registrar section numbers these steps, and the
+   replacement of the key each year.
 
 ## Options considered
 
@@ -53,15 +56,18 @@ registrar, and a push into another Porkbun account is made on the website
   zone's move to another DNS host, is made by hand on the website, unreviewed. Rejected.
 - **A key with every permission, or Porkbun's "Manage, but no purchases".** Simpler to make, but it adds DNS records,
   mail, hosting and the account to what a taken key reaches. Rejected.
+- **A key also limited to NCode Group's domains and to the bastion's public IP address.** A taken key would reach only
+  those domains, and only from the bastion's address. The owner decided against both limits on 2027-01-01. Rejected.
 - **A key for one apply everywhere, never kept.** No key at rest, but the bastion, which runs the landing zone's
   unattended tools, needs a new key for each apply. Chosen for every machine but the bastion.
-- **Chosen:** one key limited to the `domains` permission, NCode Group's domains and the bastion's address, kept only
-  on the bastion.
+- **Chosen:** one key with the `domains` permission alone besides `read`, limited to no domain and no address, kept
+  only on the bastion.
 
 ## Consequences
 
 - Each change of a domain's nameservers or DS records is a pull request that the owner applies.
-- A taken key reaches the domains' delegation from the bastion's address alone, and the owner revokes it at once.
+- A taken key reaches, from any address, every domain of the account whose API access is on, until the owner revokes
+  it, so the owner revokes it at once when it may have been taken.
 - Auto-renew, the contacts, the registrar lock and WHOIS privacy stay manual, and each domain's API access is on.
 
 ## References

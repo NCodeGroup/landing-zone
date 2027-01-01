@@ -84,4 +84,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1010](./1010-trail-bucket-policy-exempts-the-apply-role.md) | The trail bucket's service control policy exempts the role the landing zone applies through | Accepted (amends 1006; amended by 1012) |
 | [1011](./1011-the-bastion-reads-without-a-sign-in.md) | The owner's bastion reads every AWS account without a sign-in, and changes workload accounts only within guardrails | Accepted (amends 1006 and 1009) |
 | [1012](./1012-administrators-sign-in-to-every-account.md) | The administrators sign in to every AWS account through IAM Identity Center, while OpenTofu reaches `ncode-audit` through `OrganizationAccountAccessRole` | Accepted (amends 1010) |
-| [1013](./1013-the-registrar-root-applies-with-a-porkbun-api-key.md) | The owner applies the registrar root with a Porkbun API key limited to NCode Group's domains and the bastion | Accepted (amends 1008 and 1009) |
+| [1013](./1013-the-registrar-root-applies-with-a-porkbun-api-key.md) | The owner applies the registrar root with a Porkbun API key limited to the domains permission | Accepted (amends 1008 and 1009) |
