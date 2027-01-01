@@ -7,7 +7,7 @@ Issues and discussion are welcome, and code is by invitation while the design se
 A GitHub Codespace or a dev container has Git and PowerShell 7: [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them when it is created. Without one, install:
 
 - Git, and PowerShell 7.6 or later (`pwsh`), in which every command here runs from the repository root.
-- OpenTofu through [tenv](https://github.com/tofuutils/tenv), which the build and test commands below run, and terraform-docs, Trivy, gitleaks and pre-commit, which the pre-commit hooks and the `validate` workflow's checks run, at the versions `.terraform-docs-version`, `.trivy-version` and `.pre-commit-config.yaml` pin.
+- OpenTofu through [tenv](https://github.com/tofuutils/tenv), which the build and test commands below run, and terraform-docs, Trivy, gitleaks and pre-commit, which the pre-commit hooks and the `validate` workflow's checks run, at the versions `.terraform-docs-version`, `.trivy-version` and `.pre-commit-config.yaml` pin; `./build/Install-Trivy.ps1` installs that Trivy release and prints the path of its `trivy`.
 - On Windows, `git config --global core.longpaths true`, once: a plan's worktree under `.claude/worktrees/` can pass Windows' 260-character path limit.
 
 ## Set Up
