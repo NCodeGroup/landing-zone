@@ -994,3 +994,64 @@ administrators to it.
     - Check: `gh run watch` exits 0, and the run passes. A run that fails because a service control policy denies an
       action is fixed as section 1's rollback says for such a policy: it is detached, then corrected in a pull
       request.
+
+### Into the Root's Code
+
+11. **The pull request,** once step 9 is done. It adds `aws_organizations_account.identity` to
+    [main.tf](../live/bootstrap/main.tf), named `ncode-identity`, with its root email from a sensitive variable,
+    `identity_root_email`, and the lifecycle of `aws_organizations_account.audit`; an `import` block that adopts it by
+    the ID in the variable `identity_account_id` while that is set; its entry in `member_accounts`, so the apply
+    assigns the administrators to it ([ADR-1012](decisions/1012-administrators-sign-in-to-every-account.md) gives
+    each member account that assignment); and `TF_VAR_identity_root_email` in section 1's step 12.
+    - Who: an agent, in a pull request the owner merges.
+    - Check: the pull request's checks pass, and `member_accounts` lists `ncode-identity`.
+12. **The apply that brings it in,** once step 11's pull request has merged: in a shell set up as section 1's step 12
+    says, also give it the account's root email and ID, then plan and apply:
+
+    ```powershell
+    $env:TF_VAR_identity_root_email = Read-Host 'Root email of ncode-identity'
+    $env:TF_VAR_identity_account_id = Read-Host 'Account ID of ncode-identity'
+    tofu plan -out bootstrap.tfplan
+    tofu apply bootstrap.tfplan
+    Remove-Item bootstrap.tfplan
+    Remove-Item Env:TF_VAR_identity_account_id
+    ```
+
+    Answer `<mailbox>+ncode-identity@<domain>` and `<platform account ID>`.
+    - Who: the owner.
+    - Check: the plan imports `aws_organizations_account.identity`, changing nothing on it but adding the root's
+      `source` tag, adds the administrators' assignment to `ncode-identity`, and changes, replaces or destroys nothing
+      else. After the apply, `tofu plan` reports no changes, and the AWS access portal lists `ncode-identity` with
+      `AdministratorAccess`.
+13. **The administrators and the bastion take over.** Sign in to `ncode-identity` through the access portal, and
+    remove every principal but `arn:aws:iam::<management account ID>:root` from the trust policy of
+    `OrganizationAccountAccessRole`, as step 3 writes it, so the old organization no longer reaches the account. Then
+    give the bastion the account's pair of profiles and run section 1's steps 14 and 15 for it, and delete
+    `<platform profile>` from the owner's AWS config.
+    - Who: the owner, then the owner on the bastion.
+    - Check: `aws iam get-role --role-name OrganizationAccountAccessRole --profile ncode-identity-org-access --query 'Role.AssumeRolePolicyDocument'`
+      names `ncode-mgmt`'s root alone, and section 1's step 15 checks pass in `ncode-identity`.
+
+### Rollback
+
+- Before step 9's acceptance, cancel the invitation from `ncode-mgmt`:
+  `aws organizations cancel-handshake --handshake-id <handshake ID> --profile ncode-mgmt-admin`.
+  - Who: the owner.
+  - Check: `aws organizations describe-handshake --handshake-id <handshake ID> --profile ncode-mgmt-admin --query 'Handshake.State'`
+    prints `CANCELED`.
+- After the acceptance, the rollback starts from `ncode-mgmt`, since `ncode-guardrails` denies the account leaving on
+  its own. Once step 12 has applied, a pull request first drops the account from `member_accounts` and replaces its
+  resource with a `removed` block whose lifecycle sets `destroy = false`, and the owner applies it as section 1's
+  step 12 says: the apply removes the administrators' assignment and leaves the account as it is. Then remove the
+  account from the organization, which needs the payment method and contact information of step 2, and which deletes
+  the bastion's roles in it and the account's tags in the organization:
+
+  ```powershell
+  aws organizations remove-account-from-organization --account-id <platform account ID> --profile ncode-mgmt-admin
+  ```
+
+  The old organization then invites the account again, and the owner accepts as steps 8 and 9 do, with the two
+  organizations' roles swapped.
+  - Who: the owner.
+  - Check: `aws organizations list-accounts --profile ncode-mgmt-admin --query 'Accounts[].Name'` no longer lists
+    `ncode-identity`, and the old organization lists the account as active.
