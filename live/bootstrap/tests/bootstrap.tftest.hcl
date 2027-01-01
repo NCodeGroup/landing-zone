@@ -387,7 +387,7 @@ run "service_control_policies" {
 
   assert {
     condition = alltrue([
-      for k, a in aws_organizations_policy_attachment.member_accounts : a.target_id == "r-exam"
+      for a in aws_organizations_policy_attachment.member_accounts : a.target_id == "r-exam"
     ]) && length(aws_organizations_policy_attachment.member_accounts) == 3
     error_message = "Each policy must be attached to the organization's root, which bounds every member account (ADR-1006 decision 5)."
   }
@@ -426,7 +426,7 @@ run "service_control_policies" {
   assert {
     condition = one([
       for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
-      s.Resource == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization" && contains(s.Action, "cloudtrail:StopLogging") && contains(s.Action, "cloudtrail:DeleteTrail") && contains(s.Action, "cloudtrail:UpdateTrail")
+      s.Resource == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization" && toset(s.Action) == toset(["cloudtrail:DeleteTrail", "cloudtrail:PutEventSelectors", "cloudtrail:PutInsightSelectors", "cloudtrail:StopLogging", "cloudtrail:UpdateTrail"])
       if s.Sid == "DenyTrailChanges"
     ])
     error_message = "A policy must deny stopping, deleting or changing the organization trail."
@@ -435,7 +435,8 @@ run "service_control_policies" {
   assert {
     condition = one([
       for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
-      s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222" && contains(s.Action, "s3:DeleteBucket") && contains(s.Action, "s3:PutBucketPolicy") && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/OrganizationAccountAccessRole"
+      s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222" && toset(s.Action) == toset(["s3:DeleteBucket", "s3:DeleteBucketPolicy", "s3:PutBucketAcl", "s3:PutBucketOwnershipControls", "s3:PutBucketPolicy", "s3:PutBucketPublicAccessBlock", "s3:PutBucketVersioning", "s3:PutEncryptionConfiguration", "s3:PutLifecycleConfiguration"])
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/OrganizationAccountAccessRole"
       if s.Sid == "DenyTrailBucketChangesButByThisRoot"
     ])
     error_message = "A policy must deny deleting or changing the trail bucket to every principal but the role this root applies through."
@@ -513,6 +514,51 @@ run "identity_center_import_holds_identity_center_ids" {
       identity_store_id  = "d-1111111111"
       group_id           = "not-a-group-id"
       permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "identity_center_import_refuses_a_bad_instance_arn" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-111"
+      identity_store_id  = "d-1111111111"
+      group_id           = "11111111-2222-3333-4444-555555555555"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "identity_center_import_refuses_a_bad_identity_store_id" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-1111111111111111"
+      identity_store_id  = "d-111111111"
+      group_id           = "11111111-2222-3333-4444-555555555555"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
+}
+
+run "identity_center_import_refuses_a_bad_permission_set_arn" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-1111111111111111"
+      identity_store_id  = "d-1111111111"
+      group_id           = "11111111-2222-3333-4444-555555555555"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-111"
     }
   }
 
