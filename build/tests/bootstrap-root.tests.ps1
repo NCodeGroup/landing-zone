@@ -8,8 +8,9 @@
 # resource's `prevent_destroy` nor a provider's default tags. This script reads versions.tf, providers.tf and main.tf,
 # without their comment lines, and fails when the state or the plan block lacks the aws_kms method as its primary, the
 # pbkdf2 method as its fallback or `enforced = true`; when the aws_kms key provider or the backend names another key
-# alias or bucket than main.tf creates; when a resource that holds the organization, the audit account, the state or
-# the organization trail lacks `prevent_destroy = true`; or when a provider lacks the default tags.
+# alias or bucket than main.tf creates; when a resource that holds the organization, the audit account, the state, the
+# organization trail or the administrators' sign-in lacks `prevent_destroy = true`; or when a provider lacks the
+# default tags.
 [CmdletBinding()]
 param()
 
@@ -94,7 +95,10 @@ $protected = @(
     '"aws_s3_bucket" "state"',
     '"aws_kms_key" "trail"',
     '"aws_s3_bucket" "trail"',
-    '"aws_cloudtrail" "organization"'
+    '"aws_cloudtrail" "organization"',
+    '"aws_identitystore_group" "administrators"',
+    '"aws_ssoadmin_permission_set" "administrators"',
+    '"aws_ssoadmin_account_assignment" "administrators_management"'
 )
 foreach ($resource in $protected) {
     $lifecycle = @(Get-Block @(Get-Block $main "resource $resource")[0] 'lifecycle')[0]
