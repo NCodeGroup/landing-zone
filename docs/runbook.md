@@ -694,17 +694,18 @@ move; only the key it applies with changes.
    `account`. Store its two parts in the password manager.
    - Who: the owner.
    - Check: the key's settings list the permissions `read` and `domains` and no other.
-2. **Keep it on the bastion,** in a file outside every clone that only the bastion's user can read:
+2. **Keep it on the bastion,** in a file outside every clone that only the bastion's user can read. The bastion's
+   `tofu` command loads it in NCode Group's clones alone, and a variable the shell already sets wins over it:
 
    ```powershell
-   $file = Join-Path $HOME '.config/ncode/porkbun-registrar.json'
+   $file = Join-Path $HOME '.config/ncode/porkbun.env'
    New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
    New-Item -ItemType File -Force -Path $file | Out-Null
    chmod 600 $file
-   [ordered]@{
-     api_key        = Read-Host -MaskInput 'API key'
-     secret_api_key = Read-Host -MaskInput 'Secret API key'
-   } | ConvertTo-Json | Set-Content -LiteralPath $file
+   @(
+     "PORKBUN_API_KEY='$(Read-Host -MaskInput 'API key')'"
+     "PORKBUN_SECRET_API_KEY='$(Read-Host -MaskInput 'Secret API key')'"
+   ) | Set-Content -LiteralPath $file
    ```
 
    - Who: the owner, on the bastion.
@@ -722,15 +723,12 @@ move; only the key it applies with changes.
    aws sso login
    $env:TF_VAR_aws_region = Read-Host 'Region'
    $env:TF_VAR_audit_account_id = Read-Host 'Audit account ID'
-   $key = Get-Content -Raw (Join-Path $HOME '.config/ncode/porkbun-registrar.json') | ConvertFrom-Json
-   $env:PORKBUN_API_KEY = $key.api_key
-   $env:PORKBUN_SECRET_API_KEY = $key.secret_api_key
    tofu init
    ```
 
-   Answer `Region` with `<aws-region>` and `Audit account ID` with the 12 digits of `ncode-audit`'s account ID. With
-   step 3's key, set `PORKBUN_API_KEY` and `PORKBUN_SECRET_API_KEY` with `Read-Host -MaskInput` instead of reading
-   the file.
+   Answer `Region` with `<aws-region>` and `Audit account ID` with the 12 digits of `ncode-audit`'s account ID. On the
+   bastion, `tofu` loads the Porkbun key from step 2's file. With step 3's key, first set `$env:PORKBUN_API_KEY` and
+   `$env:PORKBUN_SECRET_API_KEY` with `Read-Host -MaskInput`.
    - Who: the owner.
    - Check: `tofu init` reports that OpenTofu has been successfully initialized.
 5. **The first apply adopts** what each domain has, and so does the first apply after a domain joins `local.domains`:
@@ -758,9 +756,13 @@ move; only the key it applies with changes.
    with its own credentials and delete step 2's file:
 
    ```powershell
-   $file = Join-Path $HOME '.config/ncode/porkbun-registrar.json'
-   $key = Get-Content -Raw $file | ConvertFrom-Json
-   $body = @{ apikey = $key.api_key; secretapikey = $key.secret_api_key; confirm = 'revoke' } | ConvertTo-Json
+   $file = Join-Path $HOME '.config/ncode/porkbun.env'
+   $key = Get-Content -Raw -LiteralPath $file | ConvertFrom-StringData
+   $body = @{
+     apikey       = $key.PORKBUN_API_KEY.Trim('"''')
+     secretapikey = $key.PORKBUN_SECRET_API_KEY.Trim('"''')
+     confirm      = 'revoke'
+   } | ConvertTo-Json
    Invoke-RestMethod -Method Post -Uri https://api.porkbun.com/api/json/v3/apikey/revoke -Body $body -ContentType application/json
    Remove-Item -LiteralPath $file
    ```
