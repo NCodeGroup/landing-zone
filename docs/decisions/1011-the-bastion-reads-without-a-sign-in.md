@@ -65,7 +65,7 @@ read 2027-01-01).
 
 ## Options considered
 
-- **The administrators' IAM Identity Center sign-in on the bastion.** No new identity, but each session needs a
+- **The administrators' IAM Identity Center sign-in on the bastion.** No further identity, but each session needs a
   browser and a passkey, which an unattended tool can't give, and it grants every permission. Rejected.
 - **An IAM user with an access key.** Simple, but it is the long-lived key ADR-1005 and ADR-1006 keep out. Rejected.
 - **One role that reads and changes.** Fewer roles, but the change access couldn't be taken away alone, and every

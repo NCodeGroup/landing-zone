@@ -190,9 +190,9 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
    - Who: the owner.
    - Check: the plan imports the organization, at most turning its service control policies and its trusted access for
-     CloudTrail on, adds the account and the alias, and changes or destroys nothing else; after the apply, AWS
-     Organizations lists `ncode-audit` as active, and a test message sent to `<mailbox>+ncode-audit@<domain>` arrives.
-     AWS sends the account no invitation.
+     CloudTrail and CloudFormation StackSets on, adds the account and the alias, and changes or destroys nothing
+     else; after the apply, AWS Organizations lists `ncode-audit` as active, and a test message sent to
+     `<mailbox>+ncode-audit@<domain>` arrives. AWS sends the account no invitation.
 9. **The rest of the root.** Give the shell the IDs of the IAM Identity Center resources of step 3, which this apply
    adopts, then plan and apply without a target:
 
