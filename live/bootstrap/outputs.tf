@@ -17,3 +17,28 @@ output "state_key_arn" {
   description = "ARN of the KMS key that encrypts the landing zone's state and plans."
   value       = aws_kms_key.state.arn
 }
+
+output "bastion_trust_anchor_arn" {
+  description = "ARN of the bastion's IAM Roles Anywhere trust anchor, which the bastion's signing helper names."
+  value       = aws_rolesanywhere_trust_anchor.bastion.arn
+}
+
+output "bastion_profile_arn" {
+  description = "ARN of the bastion's IAM Roles Anywhere profile, which the bastion's signing helper names."
+  value       = aws_rolesanywhere_profile.bastion.arn
+}
+
+output "bastion_read_role_arn" {
+  description = "ARN of the bastion's read-only role in ncode-mgmt."
+  value       = aws_iam_role.bastion_read.arn
+}
+
+output "bastion_change_role_arn" {
+  description = "ARN of the bastion's change role in ncode-mgmt."
+  value       = aws_iam_role.bastion_change.arn
+}
+
+output "bastion_crl_publisher_role_arn" {
+  description = "ARN of the role that imports and updates the revocation list of the bastion's certificate authority."
+  value       = aws_iam_role.bastion_crl_publisher.arn
+}
