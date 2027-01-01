@@ -115,6 +115,8 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    $env:TF_VAR_state_passphrase = Read-Host -MaskInput 'State passphrase'
    ```
 
+   Answer the `Read-Host` prompts:
+
    | Prompt | Answer |
    | --- | --- |
    | Management account ID | The 12 digits of `ncode-mgmt`'s account ID, without dashes |
