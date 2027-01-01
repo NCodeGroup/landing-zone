@@ -28,6 +28,13 @@ Check a root locally with `tofu fmt`, `tofu init -backend=false`, `tofu validate
 `refresh`, `state`, `taint` or `force-unlock`, or `tofu init` against a backend: those need the owner's credentials and
 act on live state.
 
+A `tofu` command outside that list can call AWS even when it changes nothing. `tofu providers schema` and `tofu console`
+load a root's `encryption` block, which `tofu init -backend=false`, `tofu validate` and `tofu test` leave unloaded, and
+in `live/bootstrap` that block's `aws_kms` key provider assumes a role in the audit account with whatever AWS
+credentials the machine holds. To read a provider's schema, run `tofu init` and `tofu providers schema -json` in a new
+folder outside the repository whose one `.tf` file declares only that provider, with `AWS_CONFIG_FILE` and
+`AWS_SHARED_CREDENTIALS_FILE` pointed at an empty file.
+
 ## Roots
 
 - Each root lives in `live/<root>/`: `versions.tf` holds the `terraform` block, then `providers.tf`, `variables.tf`,
@@ -73,3 +80,10 @@ terraform-docs --config .terraform-docs.yml --recursive --recursive-path live --
 # why suppresses it.
 trivy config --skip-check-update --tf-exclude-downloaded-modules --misconfig-scanners terraform --exit-code 1 .
 ```
+
+Nothing in the repository installs Trivy on a development machine: `tenv tofu install` installs OpenTofu alone, and the
+dev container installs neither. Install the version `.trivy-version` pins from Trivy's GitHub release, as the
+`validate` workflow's `Install Trivy` step does, and check the archive against the release's checksums file. Where
+`trivy` isn't on `PATH`, the scan runs only in that workflow's Configuration scan job: a plan then leaves `trivy config`
+out of its Done-when commands and names the job in its Review checklist, and a finding the job reports is fixed, or
+suppressed as the comment in the block above says.
