@@ -83,3 +83,13 @@ run "rejects_a_malformed_audit_account_id" {
 
   expect_failures = [var.audit_account_id]
 }
+
+run "rejects_a_malformed_aws_region" {
+  command = plan
+
+  variables {
+    aws_region = "west"
+  }
+
+  expect_failures = [var.aws_region]
+}

@@ -26,7 +26,7 @@ function Get-Tf([string]$Root, [string]$Name) {
 
 # The body of each block in Text whose header matches the pattern: the text between its braces.
 function Get-Block([string]$Text, [string]$Header) {
-    foreach ($m in [regex]::Matches($Text, "(?m)^[ \t]*$Header[ \t]*\{")) {
+    foreach ($m in [regex]::Matches($Text, "(?m)^[ \t]*${Header}[ \t]*\{")) {
         $start = $m.Index + $m.Length
         $level = 1
         $j = $start
@@ -53,7 +53,7 @@ function Test-Line([AllowNull()][string]$Text, [string]$Line) {
         elseif ($c -eq '}') { $depth-- }
         elseif ($depth -eq 0) { $null = $top.Append($c) }
     }
-    $top.ToString() -match "(?m)^[ \t]*$Line[ \t]*$"
+    $top.ToString() -match "(?m)^[ \t]*${Line}[ \t]*$"
 }
 
 function Test-Case([string]$Name, [bool]$Ok) {
@@ -76,22 +76,22 @@ $kms = @(Get-Block $encryption 'key_provider "aws_kms" "audit"')[0]
 $locals = @(Get-Block $main 'locals')[0]
 $bootstrapLocals = @(Get-Block $bootstrap 'locals')[0]
 
-Test-Case 'the aws_kms key provider names the key by local.state_key_alias' (Test-Line $kms 'kms_key_id\s*=\s*"arn:aws:kms:\$\{var\.aws_region\}:\$\{var\.audit_account_id\}:\$\{local\.state_key_alias\}"')
-Test-Case 'the aes_gcm audit method takes the aws_kms key provider' (Test-Line @(Get-Block $encryption 'method "aes_gcm" "audit"')[0] 'keys\s*=\s*key_provider\.aws_kms\.audit')
+Test-Case 'the aws_kms key provider names the key by local.state_key_alias' (Test-Line $kms 'kms_key_id[ \t]*=[ \t]*"arn:aws:kms:\$\{var\.aws_region\}:\$\{var\.audit_account_id\}:\$\{local\.state_key_alias\}"')
+Test-Case 'the aes_gcm audit method takes the aws_kms key provider' (Test-Line @(Get-Block $encryption 'method "aes_gcm" "audit"')[0] 'keys[ \t]*=[ \t]*key_provider\.aws_kms\.audit')
 foreach ($name in 'state', 'plan') {
     $block = @(Get-Block $encryption $name)[0]
-    Test-Case "the $name block's method is aes_gcm.audit" (Test-Line $block 'method\s*=\s*method\.aes_gcm\.audit')
-    Test-Case "the $name block sets enforced = true" (Test-Line $block 'enforced\s*=\s*true')
+    Test-Case "the $name block's method is aes_gcm.audit" (Test-Line $block 'method[ \t]*=[ \t]*method\.aes_gcm\.audit')
+    Test-Case "the $name block sets enforced = true" (Test-Line $block 'enforced[ \t]*=[ \t]*true')
 }
-Test-Case 'the backend names the bucket by local.state_bucket_prefix' (Test-Line $backend 'bucket\s*=\s*"\$\{local\.state_bucket_prefix\}-\$\{var\.audit_account_id\}"')
-Test-Case 'the backend keeps the state under registrar/terraform.tfstate' (Test-Line $backend 'key\s*=\s*"registrar/terraform\.tfstate"')
+Test-Case 'the backend names the bucket by local.state_bucket_prefix' (Test-Line $backend 'bucket[ \t]*=[ \t]*"\$\{local\.state_bucket_prefix\}-\$\{var\.audit_account_id\}"')
+Test-Case 'the backend keeps the state under registrar/terraform.tfstate' (Test-Line $backend 'key[ \t]*=[ \t]*"registrar/terraform\.tfstate"')
 foreach ($name in 'audit_access_role', 'state_bucket_prefix', 'state_key_alias') {
-    $value = [regex]::Match($bootstrapLocals, "(?m)^[ \t]*$name\s*=\s*(""[^""]*"")").Groups[1].Value
-    Test-Case "local.$name matches live/bootstrap's" ($value -and (Test-Line $locals "$name\s*=\s*$([regex]::Escape($value))"))
+    $value = [regex]::Match($bootstrapLocals, "(?m)^[ \t]*${name}[ \t]*=[ \t]*(""[^""]*"")").Groups[1].Value
+    Test-Case "local.$name matches live/bootstrap's" ($value -and (Test-Line $locals "${name}[ \t]*=[ \t]*$([regex]::Escape($value))"))
 }
 
 $nameservers = @(Get-Block @(Get-Block $main 'resource "porkbun_nameservers" "this"')[0] 'lifecycle')[0]
-Test-Case 'resource "porkbun_nameservers" "this" sets prevent_destroy = true' (Test-Line $nameservers 'prevent_destroy\s*=\s*true')
+Test-Case 'resource "porkbun_nameservers" "this" sets prevent_destroy = true' (Test-Line $nameservers 'prevent_destroy[ \t]*=[ \t]*true')
 $ds = @(Get-Block $main 'resource "porkbun_dnssec_record" "this"')
 Test-Case 'resource "porkbun_dnssec_record" "this" sets no prevent_destroy' ($ds.Count -eq 1 -and $ds[0] -notmatch 'prevent_destroy')
 Test-Case 'providers.tf has the porkbun provider' (@(Get-Block $providers 'provider "porkbun"').Count -eq 1)
