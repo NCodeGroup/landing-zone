@@ -1005,6 +1005,16 @@ locals {
       Resource = "*"
     },
     {
+      Sid    = "DenyIdentityProviders"
+      Effect = "Deny"
+      Action = [
+        "iam:AddClientIDToOpenIDConnectProvider", "iam:CreateOpenIDConnectProvider", "iam:CreateSAMLProvider",
+        "iam:DeleteOpenIDConnectProvider", "iam:DeleteSAMLProvider", "iam:RemoveClientIDFromOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint", "iam:UpdateSAMLProvider",
+      ]
+      Resource = "*"
+    },
+    {
       Sid      = "DenyRolesWithoutTheBoundary"
       Effect   = "Deny"
       Action   = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]

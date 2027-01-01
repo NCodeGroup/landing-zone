@@ -48,12 +48,13 @@ read 2027-01-01).
 5. **The guardrails** are the permissions boundary `ncode-bastion-boundary`, which the change role of each workload
    account carries and every role it creates must carry, under the path `/ncode-bastion/`. It denies changes to the
    organization, its accounts and policies, IAM Identity Center, billing and budgets; IAM Roles Anywhere, the bastion's
-   roles, their stacks and the boundary; IAM users and access keys; creating a role without the boundary or removing
-   it; assuming, passing or changing any role outside `/ncode-bastion/`, `OrganizationAccountAccessRole` and the
-   administrators' roles among them; changing a secret's, a key's or a bucket's own policy or grants; and the landing
-   zone's state and its key, and the organization trail and its bucket and key. One way is left and accepted: the
-   change role can change a running workload, such as its code or a policy its own role holds, which can then read a
-   value the bastion can't. That is what firefighting needs, and the trail records each change.
+   roles, their stacks and the boundary; IAM users, access keys and identity providers; creating a role without the
+   boundary or removing it; assuming, passing or changing any role outside `/ncode-bastion/`,
+   `OrganizationAccountAccessRole` and the administrators' roles among them; changing a secret's, a key's or a bucket's
+   own policy or grants; and the landing zone's state and its key, and the organization trail and its bucket and key.
+   One way is left and accepted: the change role can change a running workload, such as its code or a policy its own
+   role holds, which can then read a value the bastion can't. That is what firefighting needs, and the trail records
+   each change.
 6. **Revocation:** the trust anchor checks the certificate authority's revocation list, so revoking the client
    certificate ends its access here too. The role `ncode-bastion-crl-publisher`, which only the administrators
    assume, may import and update that list and do nothing else, and `ncode-bastion` denies both actions to every other

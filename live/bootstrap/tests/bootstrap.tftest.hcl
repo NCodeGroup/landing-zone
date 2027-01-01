@@ -903,6 +903,19 @@ run "bastion_guardrails" {
   assert {
     condition = one([
       for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "iam:AddClientIDToOpenIDConnectProvider", "iam:CreateOpenIDConnectProvider", "iam:CreateSAMLProvider",
+        "iam:DeleteOpenIDConnectProvider", "iam:DeleteSAMLProvider", "iam:RemoveClientIDFromOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint", "iam:UpdateSAMLProvider",
+      ]) && s.Resource == "*"
+      if s.Sid == "DenyIdentityProviders"
+    ])
+    error_message = "The guardrails must deny creating, changing or deleting an IAM OIDC or SAML identity provider."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
       s.Effect == "Deny" && contains(s.Action, "iam:PassRole") && contains(s.Action, "iam:UpdateAssumeRolePolicy") && s.NotResource == "arn:aws:iam::*:role/ncode-bastion/*"
       if s.Sid == "DenyRoleChangesOutsideTheBastionPath"
       ]) && one([
