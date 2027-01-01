@@ -109,7 +109,7 @@ run "rejects_a_short_initial_password" {
   command = plan
 
   variables {
-    emergency_admin_initial_password = "short"
+    emergency_admin_initial_password = "0123456789abcdef0123456789abcde"
   }
 
   expect_failures = [var.emergency_admin_initial_password]

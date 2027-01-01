@@ -4,4 +4,4 @@
 
 ### Security
 
-- In the Microsoft tenant, only administrators invite guests, approve or register apps and create tenants. The root that sets this is applied with an app that `build/Start-EntraSession.ps1` makes for one session, whose secret expires after two hours and which `build/Stop-EntraSession.ps1` deletes. ([#14](https://github.com/NCodeGroup/landing-zone/issues/14), [ADR-1018](docs/decisions/1018-the-microsoft-tenants-access-is-a-bootstrap-root.md))
+- In the Microsoft tenant, only administrators approve or register apps and create tenants, and only they and holders of the Guest Inviter role invite guests. The root that sets this is applied with an app that `build/Start-EntraSession.ps1` makes for one session, whose secret expires after two hours and which `build/Stop-EntraSession.ps1` deletes. ([#14](https://github.com/NCodeGroup/landing-zone/issues/14), [ADR-1018](docs/decisions/1018-the-microsoft-tenants-access-is-a-bootstrap-root.md))

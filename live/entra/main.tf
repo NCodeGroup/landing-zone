@@ -21,7 +21,7 @@ resource "azuread_user" "emergency_admin" {
 
   lifecycle {
     prevent_destroy = true
-    # The owner sets the real password by hand, and it never enters the state.
+    # The state keeps only the first password, which the owner replaces by hand before anyone signs in.
     ignore_changes = [password, force_password_change]
   }
 }
@@ -35,7 +35,8 @@ resource "azuread_directory_role_assignment" "emergency_admin" {
   }
 }
 
-# Only administrators invite guests, approve apps, register apps and create tenants or security groups.
+# Only administrators approve apps, register apps and create tenants or security groups. They and whoever they give the
+# Guest Inviter role invite guests.
 resource "msgraph_update_resource" "authorization_policy" {
   url = "policies/authorizationPolicy"
 
@@ -53,8 +54,7 @@ resource "msgraph_update_resource" "authorization_policy" {
   }
 }
 
-# Written out although it is the default: a new tenant refused a passkey its unwritten policy allows (error 135016, seen
-# 2027-01-01).
+# Written out although it is the default, because a tenant whose policy is unwritten can refuse a passkey (error 135016).
 resource "msgraph_update_resource" "passkeys" {
   url = "policies/authenticationMethodsPolicy/authenticationMethodConfigurations/fido2"
 

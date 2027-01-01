@@ -30,7 +30,10 @@ tools, whose own app can't be given the permission that changes the tenant's pol
 4. **The emergency administrator** is a second Global Administrator at the tenant's own `onmicrosoft.com` domain, with no
    license, used only when the owner's sign-in fails
    ([ADR-1017](1017-no-account-depends-on-what-it-hosts-for-access.md)). Its password and its authenticator's setup key
-   are kept offline, on paper, until a hardware security key replaces them. Neither enters the code or the state.
+   are kept offline, on paper, until a hardware security key replaces them. Neither enters the code or the state:
+   the account is created with a random password, which the encrypted state keeps and the owner replaces before the first
+   sign-in. Microsoft recommends such an account
+   ([emergency access accounts](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access)).
 5. **Branding:** each object people see carries NCode Group's name. Logos and colors come from a release of
    [`NCodeGroup/brand`](https://github.com/NCodeGroup/brand), unaltered.
 
@@ -53,5 +56,3 @@ tools, whose own app can't be given the permission that changes the tenant's pol
 
 - [#14](https://github.com/NCodeGroup/landing-zone/issues/14).
 - [live/entra](../../live/entra/README.md) and the [runbook](../runbook.md)'s section 10.
-- Microsoft:
-  [Manage emergency access accounts](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access).

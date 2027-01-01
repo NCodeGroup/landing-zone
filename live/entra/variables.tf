@@ -29,7 +29,7 @@ variable "emergency_admin_upn" {
 }
 
 variable "emergency_admin_initial_password" {
-  description = "Random password the emergency administrator is created with. Nobody uses it: the owner resets it before the first sign-in. Needed only by the apply that creates the account."
+  description = "Random password the emergency administrator is created with. Nobody uses it: it stays in the encrypted state, and the owner resets it before the first sign-in. Needed only by the apply that creates the account."
   type        = string
   default     = null
   sensitive   = true

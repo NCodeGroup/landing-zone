@@ -23,22 +23,21 @@ $entraRoles = @(
     'RoleManagement.ReadWrite.Directory'
     'User.ReadWrite.All'
 )
-$entraScopes = @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'DelegatedPermissionGrant.ReadWrite.All')
+$entraScopes = @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'DelegatedPermissionGrant.ReadWrite.All', 'User.Read')
 $entraGraph = 'https://graph.microsoft.com/v1.0'
 
 Connect-MgGraph -TenantId $TenantId -Scopes $entraScopes -UseDeviceCode -ContextScope Process -NoWelcome
 
 try {
     $entraApp = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/applications" -Body @{
-        displayName    = 'NCode Group Bootstrap Session'
+        displayName    = 'NCode Group Bootstrap Session' # Stop-EntraSession.ps1 finds the app by this name.
         signInAudience = 'AzureADMyOrg'
     }
-    $env:NCODE_ENTRA_SESSION_APP = $entraApp.id
     $entraPrincipal = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/servicePrincipals" -Body @{ appId = $entraApp.appId }
 
     $entraResource = (Invoke-MgGraphRequest -Method GET -Uri "$entraGraph/servicePrincipals?`$filter=appId eq '00000003-0000-0000-c000-000000000000'&`$select=id,appRoles").value[0]
     foreach ($role in $entraRoles) {
-        $roleId = ($entraResource.appRoles | Where-Object { $_.value -eq $role -and $_.allowedMemberTypes -contains 'Application' }).id
+        $roleId = $entraResource.appRoles | Where-Object { $_.value -eq $role -and $_.allowedMemberTypes -contains 'Application' } | ForEach-Object { $_.id }
         if (-not $roleId) { throw "Microsoft Graph has no application permission named $role." }
         $null = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/servicePrincipals/$($entraPrincipal.id)/appRoleAssignments" -Body @{
             principalId = $entraPrincipal.id
@@ -58,11 +57,13 @@ try {
     $env:ARM_CLIENT_SECRET = $entraSecret.secretText
 }
 catch {
-    . (Join-Path $PSScriptRoot 'Stop-EntraSession.ps1')
-    throw
+    $entraFailure = $_
+    try { . (Join-Path $PSScriptRoot 'Stop-EntraSession.ps1') }
+    catch { Write-Warning "The cleanup failed too: $_" }
+    throw $entraFailure
 }
 finally {
     Remove-Variable entraSecret -ErrorAction Ignore
 }
 
-Write-Host 'The session is ready. Microsoft can take a minute to accept a new app. Run build/Stop-EntraSession.ps1 when you are done.'
+Write-Host 'The session is ready. Microsoft may refuse a new app at first: try again then. Run build/Stop-EntraSession.ps1 when you are done.'
