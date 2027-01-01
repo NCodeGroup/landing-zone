@@ -115,23 +115,21 @@ jobs:
         with:
           persist-credentials: false
 
-      # Without a token: aquasecurity's IP allow list refuses the job's token from a GitHub-hosted runner, and its
-      # public release assets need none. The archive is checked against the release's checksums file below.
-      - name: Install Trivy
+      # build/Install-Trivy.ps1 downloads the release .trivy-version pins without a token: aquasecurity's IP allow
+      # list refuses the job's token from a GitHub-hosted runner, and its public release assets need none. It checks
+      # the archive against the release's checksums file, as it does on a development machine, once its tests pass.
+      - name: Test the Trivy installer
+        shell: pwsh
         run: |
-          TRIVY_VERSION="$(tr -d '[:space:]' < .trivy-version)"
-          number="${TRIVY_VERSION#v}"
-          dir="$RUNNER_TEMP/trivy"
-          mkdir -p "$dir"
-          cd "$dir"
-          archive="trivy_${number}_Linux-64bit.tar.gz"
-          base="https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}"
-          for file in "$archive" "trivy_${number}_checksums.txt"; do
-            curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$file" "$base/$file"
-          done
-          grep " ${archive}\$" "trivy_${number}_checksums.txt" | sha256sum --check --strict
-          tar -xzf "$archive" trivy
-          echo "$dir" >> "$GITHUB_PATH"
+          ./build/tests/install-trivy.tests.ps1
+          exit $LASTEXITCODE
+
+      - name: Install Trivy
+        shell: pwsh
+        run: |
+          $trivy = ./build/Install-Trivy.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'trivy')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Split-Path -Parent $trivy | Add-Content -LiteralPath $env:GITHUB_PATH
 
       # --skip-check-update uses the checks built into the pinned release, never a bundle fetched at run time.
       - name: Scan the configuration
