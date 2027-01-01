@@ -863,7 +863,8 @@ resource "aws_iam_role" "bastion_crl_publisher" {
   })
 }
 
-# rolesanywhere:ImportCrl has no resource type, so it takes every resource; ncode-mgmt holds one trust anchor.
+# rolesanywhere:ImportCrl has no resource type, and no condition key that names the trust anchor, only the tags of
+# the list it creates, which the caller chooses, so it takes every resource; ncode-mgmt holds one trust anchor.
 #trivy:ignore:AWS-0057
 resource "aws_iam_role_policy" "bastion_crl_publisher" {
   name = local.bastion_publisher_role

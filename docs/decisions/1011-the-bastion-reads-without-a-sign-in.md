@@ -57,8 +57,12 @@ read 2027-01-01).
 6. **Revocation:** the trust anchor checks the certificate authority's revocation list, so revoking the client
    certificate ends its access here too. The role `ncode-bastion-crl-publisher`, which only the administrators
    assume, may import and update that list and do nothing else, and `ncode-bastion` denies both actions to every other
-   principal of a member account but the administrators. Disabling the trust anchor cuts the bastion off at once; no
-   apply turns it back on.
+   principal of a member account but the administrators. No condition key ties an import to one trust anchor:
+   `rolesanywhere:ImportCrl` has no resource type, and its only condition keys are the tags of the list it creates,
+   which the caller chooses
+   ([Roles Anywhere's actions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_rolesanywhere.html),
+   read 2027-01-01), so the role may import a list for any trust anchor of `ncode-mgmt`, which holds the bastion's
+   alone. Disabling the trust anchor cuts the bastion off at once; no apply turns it back on.
 7. **The landing zone's own roots** stay the owner's to apply, signed in through IAM Identity Center, as ADR-1009
    says. ADR-1009's consequence that no long-lived credential exists outside the vendors holds for every identity but
    the bastion's certificate, whose private key stays on the bastion and whose sessions last an hour.
