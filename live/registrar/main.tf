@@ -16,7 +16,7 @@ locals {
       }
     }
     "nidentity.io" = {
-      nameservers = ["david.ns.cloudflare.com", "savanna.ns.cloudflare.com"]
+      nameservers = ["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"]
       # None while the zone moves between Cloudflare accounts: the runbook's section 3, steps 5 to 10
       ds_records = {}
     }
