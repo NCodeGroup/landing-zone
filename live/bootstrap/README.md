@@ -1,15 +1,16 @@
 # bootstrap
 
 The landing zone's first root: NCode Group's AWS organization, its service control policies, trail and budget, the
-`ncode-audit` account, the S3 bucket and KMS key in that account that hold the landing zone's OpenTofu state, the
-administrators' sign-in through IAM Identity Center, and the bastion's IAM Roles Anywhere identity and its roles in
-every account.
+`ncode-audit` and `ncode-identity` accounts, the S3 bucket and KMS key in `ncode-audit` that hold the landing zone's
+OpenTofu state, the administrators' sign-in through IAM Identity Center, and the bastion's IAM Roles Anywhere identity
+and its roles in every account.
 
 | Creates | Why |
 | --- | --- |
 | The organization, adopted with an `import` block | [ADR-1002](../../docs/decisions/1002-an-aws-organization-of-its-own.md) |
 | The IAM account alias `ncode-mgmt` of the management account | [ADR-1006](../../docs/decisions/1006-aws-accounts-and-service-control-policies.md) decisions 1 and 2 |
 | The `ncode-audit` account and its IAM account alias | [ADR-1006](../../docs/decisions/1006-aws-accounts-and-service-control-policies.md) decisions 1 and 3 |
+| The `ncode-identity` account, the hosted platform's, and its IAM account alias | [ADR-1015](../../docs/decisions/1015-the-platform-gets-a-new-aws-account.md) decision 1 |
 | The state bucket `ncode-audit-tofu-state-<audit account ID>` and the KMS key `alias/ncode-audit-tofu-state` in `ncode-audit` | [ADR-1009](../../docs/decisions/1009-owner-applies-roots-with-short-lived-credentials.md) decisions 2 and 3 |
 | The organization trail `ncode-organization`, of every account's management events in every Region, and its bucket and KMS key in `ncode-audit` | [ADR-1006](../../docs/decisions/1006-aws-accounts-and-service-control-policies.md) decision 3 |
 | The service control policies `ncode-bastion`, `ncode-guardrails`, `ncode-trail` and `ncode-regions`, attached to the organization's root | [ADR-1006](../../docs/decisions/1006-aws-accounts-and-service-control-policies.md) decision 5 |
@@ -42,6 +43,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | ---- | ------- |
 | aws | ~> 6.69 |
 | aws.audit | ~> 6.69 |
+| aws.identity | ~> 6.69 |
 
 ## Resources
 
@@ -54,6 +56,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | [aws_cloudformation_stack_set_instance.bastion_read](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudformation_stack_set_instance) | resource |
 | [aws_cloudtrail.organization](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudtrail) | resource |
 | [aws_iam_account_alias.audit](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_account_alias) | resource |
+| [aws_iam_account_alias.identity](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_account_alias) | resource |
 | [aws_iam_account_alias.management](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_account_alias) | resource |
 | [aws_iam_role.bastion_change](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role.bastion_crl_publisher](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
@@ -68,6 +71,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | [aws_kms_key.state](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
 | [aws_kms_key.trail](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key) | resource |
 | [aws_organizations_account.audit](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_account) | resource |
+| [aws_organizations_account.identity](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_account) | resource |
 | [aws_organizations_organization.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_organization) | resource |
 | [aws_organizations_policy.member_accounts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_policy) | resource |
 | [aws_organizations_policy_attachment.member_accounts](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/organizations_policy_attachment) | resource |
@@ -103,6 +107,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | bastion\_ca\_certificate | PEM certificate of the certificate authority that issues the bastion's client certificate, which the bastion's IAM Roles Anywhere trust anchor trusts (ADR-1011). Read from the environment, never committed. | `string` | n/a | yes |
 | bastion\_certificate\_cn | Common name in the subject of the bastion's client certificate, the one certificate the bastion's roles trust (ADR-1011). Read from the environment, never committed. | `string` | n/a | yes |
 | budget\_alert\_email | Address the organization's budget alerts go to: the recovery mailbox's sub-address for them, off NCode Group's domains (ADR-1007). | `string` | n/a | yes |
+| identity\_root\_email | Root email of the ncode-identity account: the recovery mailbox's sub-address named for the account (ADR-1003). | `string` | n/a | yes |
 | management\_account\_id | ID of the management account, ncode-mgmt. The AWS provider refuses to run against any other account. | `string` | n/a | yes |
 | additional\_regions | Regions other than aws\_region that member accounts may use. The service control policies deny every other Region but to the global services. | `list(string)` | `[]` | no |
 | audit\_account\_id | ID of the ncode-audit account, which names the state bucket and the KMS key the backend and the encryption use. Null until the account exists. | `string` | `null` | no |
@@ -120,6 +125,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | bastion\_profile\_arn | ARN of the bastion's IAM Roles Anywhere profile, which the bastion's signing helper names. |
 | bastion\_read\_role\_arn | ARN of the bastion's read-only role in ncode-mgmt. |
 | bastion\_trust\_anchor\_arn | ARN of the bastion's IAM Roles Anywhere trust anchor, which the bastion's signing helper names. |
+| identity\_account\_id | ID of the ncode-identity account, which identity-platform's roots name as their AWS account. |
 | organization\_id | ID of the organization. |
 | state\_bucket | Name of the bucket that holds the landing zone's state. |
 | state\_key\_arn | ARN of the KMS key that encrypts the landing zone's state and plans. |

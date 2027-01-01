@@ -8,6 +8,11 @@ output "audit_account_id" {
   value       = aws_organizations_account.audit.id
 }
 
+output "identity_account_id" {
+  description = "ID of the ncode-identity account, which identity-platform's roots name as their AWS account."
+  value       = aws_organizations_account.identity.id
+}
+
 output "state_bucket" {
   description = "Name of the bucket that holds the landing zone's state."
   value       = aws_s3_bucket.state.id

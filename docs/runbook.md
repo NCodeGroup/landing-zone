@@ -119,6 +119,7 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    $env:TF_VAR_management_account_id = Read-Host 'Management account ID'
    $env:TF_VAR_aws_region = Read-Host 'Region'
    $env:TF_VAR_audit_root_email = Read-Host 'Root email of ncode-audit'
+   $env:TF_VAR_identity_root_email = Read-Host 'Root email of ncode-identity'
    $env:TF_VAR_organization_id = Read-Host 'Organization ID'
    $env:TF_VAR_budget_alert_email = Read-Host 'Budget alert email'
    $env:TF_VAR_bastion_ca_certificate = Get-Content -Raw (Read-Host 'Path of the bastion CA certificate')
@@ -133,6 +134,7 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    | Management account ID | The 12 digits of `ncode-mgmt`'s account ID, without dashes |
    | Region | `<aws-region>` |
    | Root email of ncode-audit | `<mailbox>+ncode-audit@<domain>`, with exactly that suffix, for the account step 8 creates |
+   | Root email of ncode-identity | `<mailbox>+ncode-identity@<domain>`, with exactly that suffix, for the account step 8 creates |
    | Organization ID | The ID of step 2, `o-` and its letters and digits |
    | Budget alert email | `<mailbox>+ncode-budget@<domain>`, with exactly that suffix, off NCode Group's domains |
    | Path of the bastion CA certificate | The path of the PEM certificate of the certificate authority that issues the bastion's client certificate, outside every clone |
@@ -181,20 +183,20 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
    - Who: the owner.
    - Check: `git status --short --ignored` lists `!! bootstrap_override.tf`.
-8. **The organization and the audit account.** The audit account's provider needs the account's ID, which exists only
-   once the account does, so this apply targets the organization, the account and the management account's alias:
+8. **The organization and its accounts.** The provider of each member account needs the account's ID, which exists only
+   once the account does, so this apply targets the organization, the accounts and the management account's alias:
 
    ```powershell
    tofu init
-   tofu plan -out bootstrap.tfplan -target aws_organizations_organization.this -target aws_organizations_account.audit -target aws_iam_account_alias.management
+   tofu plan -out bootstrap.tfplan -target aws_organizations_organization.this -target aws_organizations_account.audit -target aws_organizations_account.identity -target aws_iam_account_alias.management
    tofu apply bootstrap.tfplan
    ```
 
    - Who: the owner.
    - Check: the plan imports the organization, at most turning its service control policies and its trusted access for
-     CloudTrail and CloudFormation StackSets on, adds the account and the alias, and changes or destroys nothing
-     else; after the apply, AWS Organizations lists `ncode-audit` as active, and a test message sent to
-     `<mailbox>+ncode-audit@<domain>` arrives. AWS sends the account no invitation.
+     CloudTrail and CloudFormation StackSets on, adds the two accounts and the alias, and changes or destroys
+     nothing else; after the apply, AWS Organizations lists `ncode-audit` and `ncode-identity` as active, and a test
+     message sent to each one's root email arrives. AWS sends the accounts no invitation.
 9. **The rest of the root.** Give the shell the IDs of the IAM Identity Center resources of step 3, which this apply
    adopts, then plan and apply without a target:
 
@@ -221,7 +223,7 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    - Who: the owner.
    - Check: the plan imports the group `administrators`, the permission set `AdministratorAccess`, its managed policy
      and the group's assignment to `ncode-mgmt`, creates or replaces none of them, and changes none of them but to
-     add the root's `source` tag to the permission set. Otherwise it only adds: the audit account's alias, the
+     add the root's `source` tag to the permission set. Otherwise it only adds: each member account's alias, the
      group's assignment to each member account, the state key and its alias, the state bucket and its settings, the
      trail key and its alias, the trail bucket and its settings, the organization trail, the four service control
      policies and their attachments to the organization's root, the budget, the bastion's trust anchor, profile,
@@ -255,14 +257,14 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
 12. **Each later apply,** once its pull request has merged: in a new shell in `live/bootstrap`, set `AWS_PROFILE`, run
     `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email`,
-    `TF_VAR_budget_alert_email`, `TF_VAR_bastion_ca_certificate`, `TF_VAR_bastion_certificate_cn`,
-    `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as step 6 does; the passphrase and
-    the organization ID aren't needed again. Run `tofu init`. While `tofu state list` lists no
-    `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so the apply
-    adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
-    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`. An account that joins the organization gets its
-    entry in `member_accounts` in `main.tf` in the pull request that brings it in, so the apply assigns the
-    administrators to it; the administrators' assignments are never made or removed in the console.
+    `TF_VAR_identity_root_email`, `TF_VAR_budget_alert_email`, `TF_VAR_bastion_ca_certificate`,
+    `TF_VAR_bastion_certificate_cn`, `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as
+    step 6 does; the passphrase and the organization ID aren't needed again. Run `tofu init`. While `tofu state list`
+    lists no `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so
+    the apply adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
+    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`. An account that joins the organization gets its entry
+    in `member_accounts` in `main.tf` in the pull request that brings it in, so the apply assigns the administrators to
+    it; the administrators' assignments are never made or removed in the console.
     - Who: the owner.
     - Check: the plan adds the administrators' assignment to each member account that has none and destroys or
       replaces no assignment, neither `aws_ssoadmin_account_assignment.administrators_management` nor an
@@ -820,287 +822,95 @@ move; only the key it applies with changes.
    - Who: the owner.
    - Check: *API Access* no longer lists the key, and each domain's nameservers and DS records match `local.domains`.
 
-## 9. AWS: `nidentity-platform` Joins the Organization as `ncode-identity`
+## 9. AWS: `ncode-identity`, the Platform's Account
 
-The platform's AWS account, `nidentity-platform`, which holds the hosted platform's state, backups and secrets, moves
-into NCode Group's organization by AWS Organizations' direct account transfer
-([ADR-1002](decisions/1002-an-aws-organization-of-its-own.md) decision 3) and becomes `ncode-identity`, with the IAM
-account alias of the same name ([ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md) decision 4).
-The organization invites the account and the account accepts, with no standalone step between: accepting moves it out
-of the organization that holds it now, the old organization, and may ask for a one-time code that AWS sends to its
-root email, valid for 15 minutes
-([AWS](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-organizations-direct-account-transfers/), read
-2027-01-01). The account keeps its ID and every resource in it.
-[Identity#751](https://github.com/NCodeGroup/Identity/issues/751) renames the platform's resources inside the account
-and keeps a resource prefix of their own, so the transfer renames the account alone.
-
-Section 1's applies come first, and AWS accepts no transfer into an organization less than seven days old. The four
-service control policies of section 1 bind the account the moment it joins, so steps 1 to 7 ready it for them, and
-the owner reaches it through `OrganizationAccountAccessRole` from `ncode-mgmt` until step 12 assigns the
-administrators to it.
+The hosted platform's state, backups and secrets live in `ncode-identity`, which `live/bootstrap` creates
+([ADR-1015](decisions/1015-the-platform-gets-a-new-aws-account.md)). The platform's own roots, in `identity-platform`,
+then create its resources there, and its old account, `nidentity-platform`, is closed. The old account lies in another
+organization, the old organization.
 
 | Placeholder | Meaning |
 | --- | --- |
-| `<platform profile>` | The owner's AWS CLI profile that reaches `nidentity-platform` before the transfer, through the old organization's sign-in |
-| `<platform account ID>` | The 12 digits of the platform account's ID, which the transfer keeps |
-| `<management account ID>` | The 12 digits of `ncode-mgmt`'s account ID |
-| `<platform prefix>` | The prefix of the platform's resources inside the account, such as `nidentity-platform` until Identity#751 renames them |
+| `<platform account ID>` | The 12 digits of `ncode-identity`'s account ID |
+| `<old account ID>` | The 12 digits of `nidentity-platform`'s account ID |
+| `<old management profile>` | The owner's AWS CLI profile for the old organization's management account |
 
-### Before the Transfer
+### Create the Account
 
-1. **Pick the time.** Transfer while no run of `identity-platform`'s `deploy` workflow is in progress and none of
-   Identity#751's renames is half applied: before its first rename or after its last. Steps 3 to 6 read the account
-   as it is then.
-   - Who: the owner.
-   - Check: `gh run list --repo NCodeGroup/identity-platform --workflow deploy.yml --status in_progress` prints no run,
-     and every rename of Identity#751 that has started has also been applied.
-2. **The root user's tasks.** `ncode-guardrails` denies the account's root user every action once the account joins,
-   so sign in as the root user now and:
-   - name the account `ncode-identity` on its account page;
-   - set its root email to `<mailbox>+ncode-identity@<domain>`, where the transfer's one-time code then goes
-     ([ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md) gives each account a sub-address of its
-     own);
-   - give the root user a passkey or a hardware security key as its MFA device, and delete any access key it has;
-   - complete the account's sign-up, with its phone verification, and give it NCode Group's payment method and
-     contact information, so it can stand alone, which the rollback needs.
-   - Who: the owner, signed in as the account's root user.
-   - Check: the account page shows the name `ncode-identity` and the sub-address, the root user's security credentials
-     list an MFA device and no access key, and a test message sent to the sub-address arrives.
-3. **The alias and the way in.** In a new PowerShell, set the account's IAM account alias, and give `ncode-mgmt` the
-   role `OrganizationAccountAccessRole`, which the owner reaches the account through until step 12:
+Section 1's first applies, its steps 8 and 9, already create the account with a new organization: go on with step 3 then.
+Steps 1 and 2 create it in an organization whose first applies are done.
+
+1. **The account.** In a shell set up as section 1's step 12 says, plan and apply the account alone, since the provider
+   that sets its alias needs its ID:
 
    ```powershell
-   $env:AWS_PROFILE = '<platform profile>'
-   aws iam list-account-aliases --query 'AccountAliases' --output text
-   aws iam create-account-alias --account-alias ncode-identity
-   aws iam get-role --role-name OrganizationAccountAccessRole --query 'Role.AssumeRolePolicyDocument'
-   ```
-
-   When `list-account-aliases` prints another alias, delete it first with
-   `aws iam delete-account-alias --account-alias <that alias>`. When `get-role` fails with `NoSuchEntity`, as in an
-   account that was invited into the old organization, create the role, with `<management account ID>` written out in
-   the trust policy:
-
-   ```powershell
-   $trust = Join-Path ([IO.Path]::GetTempPath()) 'ncode-identity-trust.json'
-   @'
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       {
-         "Effect": "Allow",
-         "Principal": { "AWS": "arn:aws:iam::<management account ID>:root" },
-         "Action": "sts:AssumeRole"
-       }
-     ]
-   }
-   '@ | Set-Content -LiteralPath $trust
-   aws iam create-role --role-name OrganizationAccountAccessRole --assume-role-policy-document "file://$trust"
-   aws iam attach-role-policy --role-name OrganizationAccountAccessRole --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
-   Remove-Item -LiteralPath $trust
-   ```
-
-   When the role exists, add `arn:aws:iam::<management account ID>:root` to the principals of the trust policy
-   `get-role` prints, keep the old organization's, which step 13 removes, save it to the file `$trust` names, as the
-   block above saves its policy, write it back with
-   `aws iam update-assume-role-policy --role-name OrganizationAccountAccessRole --policy-document "file://$trust"`,
-   then delete the file with `Remove-Item -LiteralPath $trust`.
-   Then add the profile the owner reaches the account with:
-
-   ```powershell
-   aws configure set role_arn arn:aws:iam::<platform account ID>:role/OrganizationAccountAccessRole --profile ncode-identity-org-access
-   aws configure set source_profile ncode-mgmt-admin --profile ncode-identity-org-access
-   aws configure set region <aws-region> --profile ncode-identity-org-access
+   tofu plan -out bootstrap.tfplan -target aws_organizations_account.identity
+   tofu apply bootstrap.tfplan
+   Remove-Item bootstrap.tfplan
    ```
 
    - Who: the owner.
-   - Check: `aws iam list-account-aliases` prints `ncode-identity` alone, and, after `aws sso login` for
-     `ncode-mgmt-admin`, `aws sts get-caller-identity --profile ncode-identity-org-access` prints
-     `<platform account ID>` and an ARN with `OrganizationAccountAccessRole` in it.
-4. **The Regions,** which `ncode-regions` bounds to `<aws-region>` and the Regions in section 1's
-   `additional_regions`. With `<platform profile>`, list each bucket with its Region, then each customer KMS key alias
-   and each SSM parameter in each Region the account has enabled, and read the platform's `AWS_REGION` variable in
-   GitHub:
+   - Check: the plan adds `aws_organizations_account.identity` and changes or destroys nothing else, and after the apply
+     AWS Organizations lists `ncode-identity` as active.
+2. **Its alias and its administrators.** In the same shell, plan and apply without a target:
 
    ```powershell
-   aws s3api list-buckets --query 'Buckets[].[Name,BucketRegion]' --output text
-   foreach ($region in (aws ec2 describe-regions --query 'Regions[].RegionName' --output text) -split '\s+') {
-     $keys = (aws kms list-aliases --region $region --query 'Aliases[].AliasName' --output text) -split '\s+' |
-       Where-Object { $_ -and $_ -notlike 'alias/aws/*' }
-     $parameters = (aws ssm describe-parameters --region $region --query 'Parameters[].Name' --output text) -split '\s+' |
-       Where-Object { $_ }
-     if ($keys -or $parameters) { "${region}: $(@($keys) + @($parameters) -join ', ')" }
-   }
-   gh variable get AWS_REGION --repo NCodeGroup/identity-platform
+   tofu plan -out bootstrap.tfplan
+   tofu apply bootstrap.tfplan
+   Remove-Item bootstrap.tfplan
    ```
 
    - Who: the owner.
-   - Check: every bucket's Region, every Region the loop prints and the variable are `<aws-region>` or in
-     `additional_regions`. One that isn't stops the transfer until its resources move, or until a pull request adds
-     its Region to `additional_regions` and the owner applies it as section 1's step 12 says.
-5. **IAM users, access keys and trust anchors,** which `ncode-guardrails` bounds. Once the account joins, nobody
-   creates an IAM user or an access key there, so no key can be rotated, and only the administrators, signed in
-   through the access portal after step 12, create, change, turn on or off or delete an IAM Roles Anywhere trust
-   anchor. With `<platform profile>`, list what the account has, the trust anchors in each Region of step 4's check:
-
-   ```powershell
-   foreach ($user in (aws iam list-users --query 'Users[].UserName' --output text) -split '\s+' | Where-Object { $_ }) {
-     foreach ($key in (aws iam list-access-keys --user-name $user --query 'AccessKeyMetadata[].AccessKeyId' --output text) -split '\s+' | Where-Object { $_ }) {
-       "${user}: $key last used $(aws iam get-access-key-last-used --access-key-id $key --query 'AccessKeyLastUsed.LastUsedDate' --output text)"
-     }
-     "${user}: IAM user"
-   }
-   aws rolesanywhere list-trust-anchors --region <aws-region> --query 'trustAnchors[].[name,enabled]' --output text
-   ```
-
-   Each access key still in use is replaced before the transfer by a sign-in through IAM Identity Center or by OIDC,
-   and the owner then deletes it and each IAM user nothing uses
-   ([ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md) decision 5 signs people in through IAM
-   Identity Center and pipelines through OIDC). Each trust anchor the account has, such as the lab host's, which
-   Identity#1351 made by hand, keeps working, and after the transfer only the administrators change it. The platform's
-   module `aws-roles-anywhere-role` makes a trust anchor, and no root under `identity-platform`'s `live/` uses it yet:
-   a root that does is applied by the administrators, since its pipeline's apply role can't make one there.
-   - Who: the owner.
-   - Check: the owner's notes list each IAM user, access key and trust anchor the commands print, and each access key
-     left has no use the platform still needs.
-6. **The platform's pipeline,** whose plan and apply roles no policy may block. Print the actions each role's policy
-   allows, with `<platform profile>`:
-
-   ```powershell
-   foreach ($role in 'plan', 'apply-lab', 'apply-production') {
-     aws iam get-role-policy --role-name "<platform prefix>-$role" --policy-name "<platform prefix>-$role" --query 'PolicyDocument.Statement[].Action' --output text
-   }
-   ```
-
-   The roles' policies, in `identity-platform`'s `live/bootstrap/ci_access.tf`, allow these actions, compared with the
-   four policies in [main.tf](../live/bootstrap/main.tf):
-
-   | Actions | On | The four policies |
-   | --- | --- | --- |
-   | `sts:AssumeRoleWithWebIdentity`, the workflow's way into a role | The role | `ncode-regions` exempts `sts:*`, a global service; no other policy names it |
-   | `s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` | The platform's state bucket, in `<aws-region>` | Allowed in `<aws-region>`; `ncode-trail` denies deleting objects only in the trail's bucket |
-   | `kms:Decrypt`, `kms:Encrypt`, `kms:GenerateDataKey` | The platform's state key and secrets key | `ncode-regions` exempts `kms:*`; `ncode-bastion` denies decrypting only to the bastion's roles |
-   | `ssm:GetParameter`, `ssm:GetParameters`, `ssm:GetParametersByPath` | The platform's parameters, in `<aws-region>` | Allowed in `<aws-region>`; `ncode-bastion` denies them only to the bastion's roles |
-
-   `ncode-guardrails` denies none of them.
-   - Who: the owner.
-   - Check: each action the commands print is in the table. One that isn't is compared with the four policies in the
-     same way, and one they deny stops the transfer until the role's policy or the service control policy changes, in
-     a pull request of its own.
-7. **What the old organization gives the account,** which stops at the transfer: its access portal no longer lists
-   the account, and a role that its stack sets or its bastion use there stops reaching it. The old organization's
-   service control policies must allow the account `organizations:AcceptHandshake` and
-   `organizations:LeaveOrganization`, which accepting needs, and no bucket, key or role policy of the platform may
-   name the old organization with `aws:PrincipalOrgID` or `aws:ResourceOrgID`, which would deny access once it moves.
-   - Who: the owner, in the old organization's management account.
-   - Check: no service control policy on the account in the old organization denies either action, and no policy of
-     the platform's buckets, keys and roles holds `aws:PrincipalOrgID` or `aws:ResourceOrgID`.
-
-### The Transfer
-
-8. **Invite the account** from `ncode-mgmt`:
-
-   ```powershell
-   $env:AWS_PROFILE = 'ncode-mgmt-admin'
-   aws sso login
-   aws organizations invite-account-to-organization --target Id=<platform account ID>,Type=ACCOUNT --notes 'nidentity-platform joins as ncode-identity'
-   ```
-
-   - Who: the owner.
-   - Check: `aws organizations list-handshakes-for-organization --query 'Handshakes[].[Id,State]' --output text`
-     lists the invitation as `OPEN`; note its ID, `h-` and its letters and digits.
-9. **Accept it** from the account, in the shell of step 3:
-
-   ```powershell
-   $env:AWS_PROFILE = '<platform profile>'
-   aws organizations list-handshakes-for-account --query 'Handshakes[].[Id,State,Resources[].Type]' --output text
-   aws organizations accept-handshake --handshake-id <handshake ID>
-   ```
-
-   When the handshake's resources list `VERIFICATION_METHOD`, AWS sends a one-time code to
-   `<mailbox>+ncode-identity@<domain>`: run `accept-handshake` with `--one-time-passcode <code>` added within 15
-   minutes. `aws organizations resend-one-time-passcode --resource-id <handshake ID>` sends a new code, up to three
-   times, and the new one replaces the old.
-   - Who: the owner.
-   - Check: `aws organizations describe-account --account-id <platform account ID> --profile ncode-mgmt-admin --query 'Account.[Name,Status]' --output text`
-     prints `ncode-identity` and `ACTIVE`, `aws sts get-caller-identity --profile ncode-identity-org-access` still
-     prints `<platform account ID>`, and CloudFormation's *StackSets* page in `ncode-mgmt` shows the instances of
+   - Check: the plan adds the account's alias and the administrators' assignment to it, and changes or destroys nothing.
+     After the apply, `tofu plan` reports no changes, the AWS access portal lists `ncode-identity` with
+     `AdministratorAccess`, and CloudFormation's *StackSets* page in `ncode-mgmt` shows the instances of
      `ncode-bastion-read` and `ncode-bastion-change` in the account as current.
+3. **The bastion.** Give the bastion the account's pair of profiles, and run section 1's steps 14 and 15 for it.
+   - Who: the owner, on the bastion.
+   - Check: section 1's step 15 checks pass in `ncode-identity`.
 
-### Right After the Transfer
+### Move the Platform into It
 
-10. **The platform still deploys.** Re-run the latest scheduled run of `identity-platform`'s `deploy` workflow, which
-    only plans. Never start a run by hand for this check: a run started by hand on `main` also applies.
+4. **The platform's change,** in a pull request to `identity-platform`: its roots name `<platform account ID>`, the names
+   of [Identity#751](https://github.com/NCodeGroup/Identity/issues/751) and NCode Group's Cloudflare account, and adopt
+   what lives outside AWS, such as the GitHub repository. Its owner applies `live/bootstrap` as that root's README says
+   for a first run, on a new state, signed in to `ncode-identity`.
+   - Who: the owner, through the platform repository's own change.
+   - Check: the plan destroys nothing and creates no repository, and a `tofu plan` after the apply reports no changes.
+5. **The platform still deploys.** Re-run the latest scheduled run of `identity-platform`'s `deploy` workflow, which only
+   plans. Never start a run by hand for this check: a run started by hand on `main` also applies.
 
-    ```powershell
-    $run = gh run list --repo NCodeGroup/identity-platform --workflow deploy.yml --event schedule --branch main --limit 1 --json databaseId --jq '.[0].databaseId'
-    gh run rerun $run --repo NCodeGroup/identity-platform
-    gh run watch $run --repo NCodeGroup/identity-platform --exit-status
-    ```
+   ```powershell
+   $run = gh run list --repo NCodeGroup/identity-platform --workflow deploy.yml --event schedule --branch main --limit 1 --json databaseId --jq '.[0].databaseId'
+   gh run rerun $run --repo NCodeGroup/identity-platform
+   gh run watch $run --repo NCodeGroup/identity-platform --exit-status
+   ```
 
-    - Who: the owner.
-    - Check: `gh run watch` exits 0, and the run passes. A run that fails because a service control policy denies an
-      action is fixed as section 1's rollback says for such a policy: it is detached, then corrected in a pull
-      request.
+   A re-run uses the commit of the run it repeats, so when that commit is older than step 4's change, wait for the next
+   scheduled run instead.
+   - Who: the owner.
+   - Check: the run passes, and its log names `ncode-identity`'s account and no other.
 
-### Into the Root's Code
+### Close the Old Account
 
-11. **The pull request,** once step 9 is done. It adds `aws_organizations_account.identity` to
-    [main.tf](../live/bootstrap/main.tf), named `ncode-identity`, with its root email from a sensitive variable,
-    `identity_root_email`, and the lifecycle of `aws_organizations_account.audit`; an `import` block that adopts it by
-    the ID in the variable `identity_account_id` while that is set; its entry in `member_accounts`, so the apply
-    assigns the administrators to it ([ADR-1012](decisions/1012-administrators-sign-in-to-every-account.md) gives
-    each member account that assignment); and `TF_VAR_identity_root_email` in section 1's step 12.
-    - Who: an agent, in a pull request the owner merges.
-    - Check: the pull request's checks pass, and `member_accounts` lists `ncode-identity`.
-12. **The apply that brings it in,** once step 11's pull request has merged: in a shell set up as section 1's step 12
-    says, also give it the account's root email and ID, then plan and apply:
+6. **Nothing names it.** Search the platform's repositories, its GitHub variables and the bastion's AWS profiles for
+   `<old account ID>`, and read the old account's backup bucket.
+   - Who: the owner.
+   - Check: only past changelog entries and decision records name it, and the bucket holds no object.
+7. **Close it** from the old organization's management account. A closed account can be reopened through AWS's support for
+   90 days, and is deleted after that:
 
-    ```powershell
-    $env:TF_VAR_identity_root_email = Read-Host 'Root email of ncode-identity'
-    $env:TF_VAR_identity_account_id = Read-Host 'Account ID of ncode-identity'
-    tofu plan -out bootstrap.tfplan
-    tofu apply bootstrap.tfplan
-    Remove-Item bootstrap.tfplan
-    Remove-Item Env:TF_VAR_identity_account_id
-    Remove-Item Env:TF_VAR_identity_root_email
-    ```
+   ```powershell
+   aws organizations close-account --account-id <old account ID> --profile <old management profile>
+   ```
 
-    Answer `<mailbox>+ncode-identity@<domain>` and `<platform account ID>`.
-    - Who: the owner.
-    - Check: the plan imports `aws_organizations_account.identity`, changing nothing on it but adding the root's
-      `source` tag, adds the administrators' assignment to `ncode-identity`, and changes, replaces or destroys nothing
-      else. After the apply, `tofu plan` reports no changes, and the AWS access portal lists `ncode-identity` with
-      `AdministratorAccess`.
-13. **The administrators and the bastion take over.** Sign in to `ncode-identity` through the access portal, and
-    remove every principal but `arn:aws:iam::<management account ID>:root` from the trust policy of
-    `OrganizationAccountAccessRole`, as step 3 writes it, so the old organization no longer reaches the account. Then
-    give the bastion the account's pair of profiles and run section 1's steps 14 and 15 for it, and delete
-    `<platform profile>` from the owner's AWS config.
-    - Who: the owner, then the owner on the bastion.
-    - Check: `aws iam get-role --role-name OrganizationAccountAccessRole --profile ncode-identity-org-access --query 'Role.AssumeRolePolicyDocument'`
-      names `ncode-mgmt`'s root alone, and section 1's step 15 checks pass in `ncode-identity`.
+   - Who: the owner.
+   - Check: `aws organizations describe-account --account-id <old account ID> --profile <old management profile> --query 'Account.State'`
+     prints `PENDING_CLOSURE` or `SUSPENDED`.
 
 ### Rollback
 
-- Before step 9's acceptance, cancel the invitation from `ncode-mgmt`:
-  `aws organizations cancel-handshake --handshake-id <handshake ID> --profile ncode-mgmt-admin`.
-  - Who: the owner.
-  - Check: `aws organizations describe-handshake --handshake-id <handshake ID> --profile ncode-mgmt-admin --query 'Handshake.State'`
-    prints `CANCELED`.
-- After the acceptance, the rollback starts from `ncode-mgmt`, since `ncode-guardrails` denies the account leaving on
-  its own. Once step 12 has applied, a pull request first drops the account from `member_accounts` and replaces its
-  resource with a `removed` block whose lifecycle sets `destroy = false`, and the owner applies it as section 1's
-  step 12 says: the apply removes the administrators' assignment and leaves the account as it is. Then remove the
-  account from the organization, which needs the payment method and contact information of step 2, and which deletes
-  the bastion's roles in it and the account's tags in the organization:
-
-  ```powershell
-  aws organizations remove-account-from-organization --account-id <platform account ID> --profile ncode-mgmt-admin
-  ```
-
-  The old organization then invites the account again, and the owner accepts as steps 8 and 9 do, with the two
-  organizations' roles swapped.
-  - Who: the owner.
-  - Check: `aws organizations list-accounts --profile ncode-mgmt-admin --query 'Accounts[].Name'` no longer lists
-    `ncode-identity`, and the old organization lists the account as active.
+- Before step 7, the platform's roots can name the old account again, whose resources and state are unchanged.
+- `ncode-identity` keeps `prevent_destroy`, so no apply closes it. To give it up, a pull request replaces its resource
+  with a `removed` block whose lifecycle sets `destroy = false` and drops its alias, its provider and its entry in
+  `member_accounts`; the owner applies it, and then closes the account from `ncode-mgmt` as step 7 does.

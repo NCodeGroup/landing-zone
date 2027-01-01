@@ -29,6 +29,17 @@ variable "audit_root_email" {
   }
 }
 
+variable "identity_root_email" {
+  description = "Root email of the ncode-identity account: the recovery mailbox's sub-address named for the account (ADR-1003)."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@+[:space:]]+\\+ncode-identity@[^@[:space:]]+$", var.identity_root_email))
+    error_message = "identity_root_email must be the recovery mailbox's sub-address <mailbox>+ncode-identity@<domain>."
+  }
+}
+
 variable "organization_id" {
   description = "ID of the organization created by hand before the first apply, which an import block adopts. Null once it is in the state."
   type        = string

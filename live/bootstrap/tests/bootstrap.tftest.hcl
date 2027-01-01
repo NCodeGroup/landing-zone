@@ -54,10 +54,21 @@ mock_provider "aws" {
   }
 }
 
+mock_provider "aws" {
+  alias = "identity"
+}
+
 override_resource {
   target = aws_organizations_account.audit
   values = {
     id = "222222222222"
+  }
+}
+
+override_resource {
+  target = aws_organizations_account.identity
+  values = {
+    id = "444444444444"
   }
 }
 
@@ -99,6 +110,7 @@ variables {
   management_account_id = "111111111111"
   aws_region            = "us-west-2"
   audit_root_email      = "owner+ncode-audit@example.com"
+  identity_root_email   = "owner+ncode-identity@example.com"
   budget_alert_email    = "owner+ncode-budget@example.com"
 
   # Placeholders: the real certificate and common name come from the environment (ADR-1011).
@@ -117,6 +129,16 @@ run "account_names" {
   assert {
     condition     = aws_iam_account_alias.audit.account_alias == "ncode-audit"
     error_message = "The audit account's IAM account alias must be ncode-audit (ADR-1006 decision 1)."
+  }
+
+  assert {
+    condition     = aws_organizations_account.identity.name == "ncode-identity"
+    error_message = "The platform's account must be named ncode-identity (ADR-1006 decisions 1 and 4)."
+  }
+
+  assert {
+    condition     = aws_iam_account_alias.identity.account_alias == "ncode-identity"
+    error_message = "The platform account's IAM account alias must be ncode-identity (ADR-1006 decision 1)."
   }
 
   assert {
@@ -143,6 +165,16 @@ run "audit_root_email_is_a_sub_address" {
   }
 
   expect_failures = [var.audit_root_email]
+}
+
+run "identity_root_email_rejects_another_accounts_sub_address" {
+  command = plan
+
+  variables {
+    identity_root_email = "owner+ncode-audit@example.com"
+  }
+
+  expect_failures = [var.identity_root_email]
 }
 
 run "management_account_id_is_an_account_id" {
@@ -543,8 +575,8 @@ run "administrators_member_accounts" {
   command = plan
 
   assert {
-    condition     = toset(keys(aws_ssoadmin_account_assignment.administrators_member)) == toset(["ncode-audit"])
-    error_message = "The administrators' group must be assigned to each member account, ncode-audit among them (ADR-1012)."
+    condition     = toset(keys(aws_ssoadmin_account_assignment.administrators_member)) == toset(["ncode-audit", "ncode-identity"])
+    error_message = "The administrators' group must be assigned to each member account, ncode-audit and ncode-identity (ADR-1012)."
   }
 
   assert {
@@ -563,6 +595,11 @@ run "administrators_member_accounts" {
   assert {
     condition     = aws_ssoadmin_account_assignment.administrators_member["ncode-audit"].target_id == "222222222222"
     error_message = "The administrators' group must be assigned to ncode-audit by its account ID."
+  }
+
+  assert {
+    condition     = aws_ssoadmin_account_assignment.administrators_member["ncode-identity"].target_id == "444444444444"
+    error_message = "The administrators' group must be assigned to ncode-identity by its account ID."
   }
 }
 
