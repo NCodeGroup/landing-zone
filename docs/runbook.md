@@ -411,7 +411,7 @@ throughout.
 
 | Domains | Where they go |
 | --- | --- |
-| `ncode.io`, `nidentity.io`, `ncodegroup.com`, `ncodegroup.net` | They move into NCode Group's account |
+| `ncode.io`, `nidentity.io`, `ncodegroup.com`, `ncodegroup.net`, `ncodeid.com`, `ncodeid.net`, `ncodeidentity.com`, `ncodeidentity.net` | They move into NCode Group's account |
 | Every other domain in the personal account, the operator's personal and family domains | They stay where they are; this page names none of them |
 
 A domain of NCode Group's that this table doesn't name gets a row here, in a pull request, before it moves.
@@ -451,15 +451,15 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
    - Who: the owner, in the new account.
    - Check: the domain is listed in the new account and no longer in the personal one, and the two `nslookup` commands
      of step 5 print what its notes hold.
-8. **Push and accept the other three domains,** one after another, as steps 6 and 7 do, once the first has moved and
+8. **Push and accept the other seven domains,** one after another, as steps 6 and 7 do, once the first has moved and
    checks out.
    - Who: the owner.
-   - Check: the new account lists the four domains, and each one's nameservers and DS records match step 5's notes.
+   - Check: the new account lists the eight domains, and each one's nameservers and DS records match step 5's notes.
 9. **Bring each domain's settings back** to what step 5 recorded, then set the registrant contact to NCode Group's:
    auto-renew on, the registrar lock on and WHOIS privacy on.
    - Who: the owner, in the new account.
    - Check: `(Invoke-RestMethod https://rdap.org/domain/<domain>).status` includes `client transfer prohibited` for each
-     of the four domains.
+     of the eight domains.
 
 ### Rollback
 
@@ -517,7 +517,8 @@ new account in a change of its own.
    two files outside every clone.
    - Who: the owner.
    - Check: each file holds as many records as the zone's *DNS* page lists.
-5. **Turn DNSSEC off.** At NCode Group's Porkbun account, delete each zone's DS records; wait at least two hours,
+5. **Turn DNSSEC off.** Delete each zone's DS records from `local.domains` in `live/registrar/main.tf`, in a pull
+   request, and apply it once it merges, as section 8's step 6 says; wait at least two hours,
    twice the one-hour TTL of a DS record in `.io` (read 2026-12-31); then disable DNSSEC in each zone of the personal
    account.
    - Who: the owner.
@@ -535,9 +536,9 @@ new account in a change of its own.
    Routing and its CI tokens there.
    - Who: the owner, through the platform repository's own change.
    - Check: the new zone is *Pending* and its records match step 4's file for `nidentity.io`.
-8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: at NCode Group's Porkbun
-   account, replace the zone's nameservers with the pair the new account assigns it, then choose *Re-check now* on the
-   zone's *Overview*.
+8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: replace the zone's nameservers
+   in `local.domains` in `live/registrar/main.tf` with the pair the new account assigns it, in a pull request, apply it
+   once it merges, as section 8's step 6 says, then choose *Re-check now* on the zone's *Overview*.
    - Who: the owner.
    - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the new pair, and the zone reads *Active* in the new account and
      *Moved Away* in the personal one.
@@ -546,8 +547,9 @@ new account in a change of its own.
    - Who: the owner.
    - Check: each host of the zone that served HTTPS before the move answers with a valid certificate, such as
      `Invoke-WebRequest https://<host> -Method Head` without an error.
-10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows at NCode Group's Porkbun
-    account.
+10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows to the zone's `ds_records` in
+    `local.domains` in `live/registrar/main.tf`, in a pull request, and apply it once it merges, as section 8's step 6
+    says.
     - Who: the owner.
     - Check: `nslookup -type=DS <zone> 1.1.1.1` prints the new DS record, and the zone's *DNSSEC* page reads *Active*.
 11. **Retire what reached the old zones:** revoke each API token step 3 listed that names them, the platform's CI
@@ -561,7 +563,8 @@ new account in a change of its own.
 
 - Before step 8, delete the zone from the new account: nothing points at it yet.
 - After step 8, and within the seven days the old zone stays *Moved Away*, put the personal account's nameserver pair
-  back at Porkbun, choose *Re-check now* on the old zone, and turn its DNSSEC on again with step 10, in the personal
+  back in `local.domains` in `live/registrar/main.tf`, in a pull request, and apply it once it merges, as section 8's
+  step 6 says; choose *Re-check now* on the old zone, and turn its DNSSEC on again with step 10, in the personal
   account.
   - Who: the owner.
   - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the personal account's pair, and the old zone reads *Active*.
