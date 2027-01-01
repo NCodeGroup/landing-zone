@@ -1,9 +1,10 @@
 # Runbook
 
 The landing zone's numbered manual steps: what no vendor's API does, such as signing up, proving identity, moving a
-domain or adding a second owner, and the applies of the roots under `live/`, which the owner runs by hand
-([ADR-1000](decisions/1000-the-landing-zone-covers-every-vendor.md),
-[ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)).
+domain or adding a second owner, and the applies of the bootstrap roots under `live/`, which run from a shell with the
+owner's sign-in ([ADR-1000](decisions/1000-the-landing-zone-covers-every-vendor.md),
+[ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md),
+[ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md)).
 
 Each step names who does it and how to check it:
 
@@ -11,7 +12,8 @@ Each step names who does it and how to check it:
   owner's.
 - **The second owner** is a second maintainer, once one joins, with a login of their own at each vendor
   ([ADR-1005](decisions/1005-vendor-sign-in-and-second-owners.md)).
-- **An agent** writes and changes these steps and the code they apply, in a pull request, and runs none of them.
+- **An agent** writes and changes these steps and the code they apply, in a pull request. It runs one only when the
+  owner asks for it in that session, has signed in for it, and has seen what it changes.
 
 A step changes in the same pull request as the code or the decision it follows.
 
