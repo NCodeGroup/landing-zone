@@ -64,6 +64,11 @@ run "account_names" {
     condition     = aws_organizations_organization.this.feature_set == "ALL"
     error_message = "The organization must have all features, which service control policies need."
   }
+
+  assert {
+    condition     = contains(aws_organizations_organization.this.enabled_policy_types, "SERVICE_CONTROL_POLICY")
+    error_message = "The organization must enable service control policies (ADR-1006 decision 5)."
+  }
 }
 
 run "audit_root_email_is_a_sub_address" {
