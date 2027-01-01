@@ -80,6 +80,10 @@ variables {
   aws_region            = "us-west-2"
   audit_root_email      = "owner+ncode-audit@example.com"
   budget_alert_email    = "owner+aws-budget@example.com"
+
+  # Placeholders: the real certificate and common name come from the environment (ADR-1011).
+  bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
+  bastion_certificate_cn = "bastion.example"
 }
 
 run "account_names" {
@@ -624,4 +628,24 @@ run "budget_alert_email_is_off_ncode_groups_domains" {
   }
 
   expect_failures = [var.budget_alert_email]
+}
+
+run "bastion_ca_certificate_is_one_pem_certificate" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "placeholder"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_certificate_cn_has_no_wildcard" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "*.example"
+  }
+
+  expect_failures = [var.bastion_certificate_cn]
 }
