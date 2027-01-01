@@ -52,8 +52,11 @@ read 2027-01-01).
    boundary or removing it; assuming, passing or changing any role outside `/ncode-bastion/`,
    `OrganizationAccountAccessRole` and the administrators' roles among them; changing a secret's, a key's or a bucket's
    own policy or grants; and the landing zone's state and its key, and the organization trail and its bucket and key.
-   One way is left and accepted: the change role can change a running workload, such as its code or a policy its own
-   role holds, which can then read a value the bastion can't. That is what firefighting needs, and the trail records
+   Two ways are left and accepted. The change role can change a running workload, such as its code or a policy its
+   own role holds, which can then read a value the bastion can't. It can also create a role under `/ncode-bastion/`
+   whose trust policy names a principal outside the account, such as an OIDC provider already there or another AWS
+   account, which then holds what the boundary leaves until the role is deleted, whatever happens to the client
+   certificate: no condition key tells what a trust policy names. Firefighting needs both, and the trail records
    each change.
 6. **Revocation:** the trust anchor checks the certificate authority's revocation list, so revoking the client
    certificate ends its access here too. The role `ncode-bastion-crl-publisher`, which only the administrators
