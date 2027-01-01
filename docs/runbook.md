@@ -947,3 +947,50 @@ administrators to it.
    - Who: the owner, in the old organization's management account.
    - Check: no service control policy on the account in the old organization denies either action, and no policy of
      the platform's buckets, keys and roles holds `aws:PrincipalOrgID` or `aws:ResourceOrgID`.
+
+### The Transfer
+
+8. **Invite the account** from `ncode-mgmt`:
+
+   ```powershell
+   $env:AWS_PROFILE = 'ncode-mgmt-admin'
+   aws sso login
+   aws organizations invite-account-to-organization --target Id=<platform account ID>,Type=ACCOUNT --notes 'nidentity-platform joins as ncode-identity'
+   ```
+
+   - Who: the owner.
+   - Check: `aws organizations list-handshakes-for-organization --query 'Handshakes[].[Id,State]' --output text`
+     lists the invitation as `OPEN`; note its ID, `h-` and its letters and digits.
+9. **Accept it** from the account, in the shell of step 3:
+
+   ```powershell
+   $env:AWS_PROFILE = '<platform profile>'
+   aws organizations list-handshakes-for-account --query 'Handshakes[].[Id,State,Resources[].Type]' --output text
+   aws organizations accept-handshake --handshake-id <handshake ID>
+   ```
+
+   When the handshake's resources list `VERIFICATION_METHOD`, AWS sends a one-time code to
+   `<mailbox>+ncode-identity@<domain>`: run `accept-handshake` with `--one-time-passcode <code>` added within 15
+   minutes. `aws organizations resend-one-time-passcode --resource-id <handshake ID>` sends a new code, up to three
+   times, and the new one replaces the old.
+   - Who: the owner.
+   - Check: `aws organizations describe-account --account-id <platform account ID> --profile ncode-mgmt-admin --query 'Account.[Name,Status]' --output text`
+     prints `ncode-identity` and `ACTIVE`, `aws sts get-caller-identity --profile ncode-identity-org-access` still
+     prints `<platform account ID>`, and CloudFormation's *StackSets* page in `ncode-mgmt` shows the instances of
+     `ncode-bastion-read` and `ncode-bastion-change` in the account as current.
+
+### Right After the Transfer
+
+10. **The platform still deploys.** Re-run the latest scheduled run of `identity-platform`'s `deploy` workflow, which
+    only plans. Never start a run by hand for this check: a run started by hand on `main` also applies.
+
+    ```powershell
+    $run = gh run list --repo NCodeGroup/identity-platform --workflow deploy.yml --event schedule --branch main --limit 1 --json databaseId --jq '.[0].databaseId'
+    gh run rerun $run --repo NCodeGroup/identity-platform
+    gh run watch $run --repo NCodeGroup/identity-platform --exit-status
+    ```
+
+    - Who: the owner.
+    - Check: `gh run watch` exits 0, and the run passes. A run that fails because a service control policy denies an
+      action is fixed as section 1's rollback says for such a policy: it is detached, then corrected in a pull
+      request.
