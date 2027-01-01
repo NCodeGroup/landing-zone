@@ -660,11 +660,79 @@ run "bastion_ca_certificate_is_one_pem_certificate" {
   expect_failures = [var.bastion_ca_certificate]
 }
 
+run "bastion_ca_certificate_refuses_text_before_the_certificate" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "subject=placeholder\n-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_text_after_the_certificate" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\nplaceholder\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_a_certificate_without_its_end_line" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_two_certificates" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
 run "bastion_certificate_cn_has_no_wildcard" {
   command = plan
 
   variables {
     bastion_certificate_cn = "*.example"
+  }
+
+  expect_failures = [var.bastion_certificate_cn]
+}
+
+run "bastion_certificate_cn_of_64_characters_is_enough" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "0123456789012345678901234567890123456789012345678901234567890123"
+  }
+}
+
+run "bastion_certificate_cn_of_65_characters_is_too_long" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "01234567890123456789012345678901234567890123456789012345678901234"
+  }
+
+  expect_failures = [var.bastion_certificate_cn]
+}
+
+run "bastion_certificate_cn_starts_with_a_letter_or_a_digit" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "-bastion.example"
   }
 
   expect_failures = [var.bastion_certificate_cn]
@@ -916,7 +984,11 @@ run "bastion_guardrails" {
   assert {
     condition = one([
       for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
-      s.Effect == "Deny" && contains(s.Action, "iam:PassRole") && contains(s.Action, "iam:UpdateAssumeRolePolicy") && s.NotResource == "arn:aws:iam::*:role/ncode-bastion/*"
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "iam:AttachRolePolicy", "iam:CreateRole", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy",
+        "iam:PassRole", "iam:PutRolePermissionsBoundary", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole",
+        "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription",
+      ]) && s.NotResource == "arn:aws:iam::*:role/ncode-bastion/*"
       if s.Sid == "DenyRoleChangesOutsideTheBastionPath"
       ]) && one([
       for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
