@@ -345,3 +345,107 @@ run "trail_bucket" {
     error_message = "The trail bucket must refuse requests made without TLS."
   }
 }
+
+run "service_control_policies" {
+  command = plan
+
+  variables {
+    additional_regions = ["eu-central-1"]
+  }
+
+  assert {
+    condition     = toset(keys(aws_organizations_policy.member_accounts)) == toset(["guardrails", "regions", "trail"])
+    error_message = "The organization must have the guardrails, regions and trail service control policies."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in aws_organizations_policy.member_accounts : p.type == "SERVICE_CONTROL_POLICY"
+    ])
+    error_message = "Each policy must be a service control policy."
+  }
+
+  assert {
+    condition = alltrue([
+      for k, a in aws_organizations_policy_attachment.member_accounts : a.target_id == "r-exam"
+    ]) && length(aws_organizations_policy_attachment.member_accounts) == 3
+    error_message = "Each policy must be attached to the organization's root, which bounds every member account (ADR-1006 decision 5)."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement : s.Action if s.Sid == "DenyLeavingTheOrganization"
+    ]) == "organizations:LeaveOrganization"
+    error_message = "A policy must deny leaving the organization."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement :
+      s.Action == "*" && s.Condition.StringLike["aws:PrincipalArn"] == "arn:aws:iam::*:root" if s.Sid == "DenyTheRootUser"
+    ])
+    error_message = "A policy must deny the root user every action."
+  }
+
+  assert {
+    condition = toset(one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement : s.Action if s.Sid == "DenyIamUsersAndAccessKeys"
+    ])) == toset(["iam:CreateAccessKey", "iam:CreateUser"])
+    error_message = "A policy must deny creating an IAM user or an access key."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["guardrails"].content).Statement :
+      length(s.Action) == 5 && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+      if s.Sid == "DenyTrustAnchorChangesButByAdministrators"
+    ])
+    error_message = "A policy must deny trust anchor changes to every principal but the administrators' role."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
+      s.Resource == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization" && contains(s.Action, "cloudtrail:StopLogging") && contains(s.Action, "cloudtrail:DeleteTrail") && contains(s.Action, "cloudtrail:UpdateTrail")
+      if s.Sid == "DenyTrailChanges"
+    ])
+    error_message = "A policy must deny stopping, deleting or changing the organization trail."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
+      s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222" && contains(s.Action, "s3:DeleteBucket") && contains(s.Action, "s3:PutBucketPolicy") && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/OrganizationAccountAccessRole"
+      if s.Sid == "DenyTrailBucketChangesButByThisRoot"
+    ])
+    error_message = "A policy must deny deleting or changing the trail bucket to every principal but the role this root applies through."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["trail"].content).Statement :
+      s.Resource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/*" && toset(s.Action) == toset(["s3:DeleteObject", "s3:DeleteObjectVersion"])
+      if s.Sid == "DenyTrailLogDeletion"
+    ])
+    error_message = "A policy must deny deleting the trail's log files."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["regions"].content).Statement :
+      s.Condition.StringNotEquals["aws:RequestedRegion"] == ["eu-central-1", "us-west-2"] && contains(s.NotAction, "iam:*") && contains(s.NotAction, "sts:*") && contains(s.NotAction, "organizations:*")
+      if s.Sid == "DenyOutsideTheRegionsInUse"
+    ])
+    error_message = "A policy must deny every action outside aws_region and additional_regions, except the global services."
+  }
+}
+
+run "additional_regions_are_region_codes" {
+  command = plan
+
+  variables {
+    additional_regions = ["eu-central-1a"]
+  }
+
+  expect_failures = [var.additional_regions]
+}

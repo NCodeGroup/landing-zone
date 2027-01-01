@@ -62,3 +62,14 @@ variable "state_passphrase" {
     error_message = "state_passphrase must be at least 32 characters."
   }
 }
+
+variable "additional_regions" {
+  description = "Regions other than aws_region that member accounts may use. The service control policies deny every other Region but to the global services."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for region in var.additional_regions : can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", region))])
+    error_message = "additional_regions must hold only AWS Region codes, such as eu-central-1."
+  }
+}

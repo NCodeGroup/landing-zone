@@ -420,3 +420,138 @@ resource "aws_cloudtrail" "organization" {
 
   depends_on = [aws_s3_bucket_policy.trail, aws_organizations_organization.this]
 }
+
+# The service control policies every member account gets, through the organization's root; none bounds the
+# management account (ADR-1006 decision 5).
+locals {
+  # The role AWS IAM Identity Center makes in each account for the administrators' permission set.
+  administrator_role_arn       = "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${local.administrator_permission_set}_*"
+  administrator_permission_set = "AdministratorAccess"
+
+  allowed_regions = sort(distinct(concat([var.aws_region], var.additional_regions)))
+
+  # AWS's example policy that denies Regions exempts these global services' actions.
+  global_actions = [
+    "a4b:*", "acm:*", "aws-marketplace-management:*", "aws-marketplace:*", "aws-portal:*", "budgets:*", "ce:*",
+    "chime:*", "cloudfront:*", "config:*", "cur:*", "directconnect:*", "ec2:DescribeRegions",
+    "ec2:DescribeTransitGateways", "ec2:DescribeVpnGateways", "fms:*", "globalaccelerator:*", "health:*", "iam:*",
+    "importexport:*", "kms:*", "mobileanalytics:*", "networkmanager:*", "organizations:*", "pricing:*", "route53:*",
+    "route53domains:*", "route53-recovery-cluster:*", "route53-recovery-control-config:*",
+    "route53-recovery-readiness:*", "s3:GetAccountPublic*", "s3:ListAllMyBuckets", "s3:ListMultiRegionAccessPoints",
+    "s3:PutAccountPublic*", "shield:*", "sts:*", "support:*", "trustedadvisor:*", "waf-regional:*", "waf:*",
+    "wafv2:*", "wellarchitected:*",
+  ]
+
+  member_account_policies = {
+    guardrails = {
+      description = "Deny leaving the organization, the root user, IAM users and access keys, and trust anchor changes"
+      statements = [
+        {
+          Sid      = "DenyLeavingTheOrganization"
+          Effect   = "Deny"
+          Action   = "organizations:LeaveOrganization"
+          Resource = "*"
+        },
+        {
+          Sid      = "DenyTheRootUser"
+          Effect   = "Deny"
+          Action   = "*"
+          Resource = "*"
+          Condition = {
+            StringLike = { "aws:PrincipalArn" = "arn:aws:iam::*:root" }
+          }
+        },
+        {
+          Sid      = "DenyIamUsersAndAccessKeys"
+          Effect   = "Deny"
+          Action   = ["iam:CreateAccessKey", "iam:CreateUser"]
+          Resource = "*"
+        },
+        {
+          Sid    = "DenyTrustAnchorChangesButByAdministrators"
+          Effect = "Deny"
+          Action = [
+            "rolesanywhere:CreateTrustAnchor",
+            "rolesanywhere:DeleteTrustAnchor",
+            "rolesanywhere:DisableTrustAnchor",
+            "rolesanywhere:EnableTrustAnchor",
+            "rolesanywhere:UpdateTrustAnchor",
+          ]
+          Resource = "*"
+          Condition = {
+            ArnNotLike = { "aws:PrincipalArn" = local.administrator_role_arn }
+          }
+        },
+      ]
+    }
+    trail = {
+      description = "Deny stopping, deleting or changing the organization trail and its bucket"
+      statements = [
+        {
+          Sid      = "DenyTrailChanges"
+          Effect   = "Deny"
+          Action   = ["cloudtrail:DeleteTrail", "cloudtrail:PutEventSelectors", "cloudtrail:PutInsightSelectors", "cloudtrail:StopLogging", "cloudtrail:UpdateTrail"]
+          Resource = local.trail_arn
+        },
+        {
+          Sid    = "DenyTrailBucketChangesButByThisRoot"
+          Effect = "Deny"
+          Action = [
+            "s3:DeleteBucket",
+            "s3:DeleteBucketPolicy",
+            "s3:PutBucketAcl",
+            "s3:PutBucketOwnershipControls",
+            "s3:PutBucketPolicy",
+            "s3:PutBucketPublicAccessBlock",
+            "s3:PutBucketVersioning",
+            "s3:PutEncryptionConfiguration",
+            "s3:PutLifecycleConfiguration",
+          ]
+          Resource = local.trail_bucket_arn
+          Condition = {
+            ArnNotLike = { "aws:PrincipalArn" = "arn:aws:iam::*:role/${local.audit_access_role}" }
+          }
+        },
+        {
+          Sid      = "DenyTrailLogDeletion"
+          Effect   = "Deny"
+          Action   = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+          Resource = "${local.trail_bucket_arn}/*"
+        },
+      ]
+    }
+    regions = {
+      description = "Deny every action outside the Regions NCode Group uses, except the global services"
+      statements = [
+        {
+          Sid       = "DenyOutsideTheRegionsInUse"
+          Effect    = "Deny"
+          NotAction = local.global_actions
+          Resource  = "*"
+          Condition = {
+            StringNotEquals = { "aws:RequestedRegion" = local.allowed_regions }
+          }
+        },
+      ]
+    }
+  }
+}
+
+resource "aws_organizations_policy" "member_accounts" {
+  for_each = local.member_account_policies
+
+  name        = "${local.organization}-${each.key}"
+  description = each.value.description
+  type        = "SERVICE_CONTROL_POLICY"
+  content = jsonencode({
+    Version   = "2012-10-17"
+    Statement = each.value.statements
+  })
+}
+
+resource "aws_organizations_policy_attachment" "member_accounts" {
+  for_each = local.member_account_policies
+
+  policy_id = aws_organizations_policy.member_accounts[each.key].id
+  target_id = aws_organizations_organization.this.roots[0].id
+}
