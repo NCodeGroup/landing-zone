@@ -445,6 +445,28 @@ locals {
   ]
 
   member_account_policies = {
+    bastion = {
+      description = "Deny the bastion's roles secret and sensitive values, and the revocation list to all but administrators"
+      statements = concat(
+        [
+          for s in local.bastion_secret_statements : merge(s, {
+            Sid       = "Bastion${s.Sid}"
+            Condition = { ArnLike = { "aws:PrincipalArn" = local.bastion_principal_arns } }
+          })
+        ],
+        [
+          {
+            Sid      = "DenyRevocationListChangesButByAdministrators"
+            Effect   = "Deny"
+            Action   = ["rolesanywhere:ImportCrl", "rolesanywhere:UpdateCrl"]
+            Resource = "*"
+            Condition = {
+              ArnNotLike = { "aws:PrincipalArn" = local.administrator_role_arn }
+            }
+          },
+        ],
+      )
+    }
     guardrails = {
       description = "Deny leaving the organization, the root user, IAM users and access keys, and trust anchor changes"
       statements = [

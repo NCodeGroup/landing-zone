@@ -398,8 +398,8 @@ run "service_control_policies" {
   }
 
   assert {
-    condition     = toset(keys(aws_organizations_policy.member_accounts)) == toset(["guardrails", "regions", "trail"])
-    error_message = "The organization must have the guardrails, regions and trail service control policies."
+    condition     = toset(keys(aws_organizations_policy.member_accounts)) == toset(["bastion", "guardrails", "regions", "trail"])
+    error_message = "The organization must have the bastion, guardrails, regions and trail service control policies."
   }
 
   assert {
@@ -412,7 +412,7 @@ run "service_control_policies" {
   assert {
     condition = alltrue([
       for a in aws_organizations_policy_attachment.member_accounts : a.target_id == "r-exam"
-    ]) && length(aws_organizations_policy_attachment.member_accounts) == 3
+    ]) && length(aws_organizations_policy_attachment.member_accounts) == 4
     error_message = "Each policy must be attached to the organization's root, which bounds every member account (ADR-1006 decision 5)."
   }
 
@@ -941,5 +941,60 @@ run "bastion_guardrails" {
       if s.Sid == "DenyTheLandingZoneStateAndTrail"
     ])
     error_message = "The guardrails must deny the landing zone's state and its key, and the organization trail and its bucket and key."
+  }
+}
+
+run "bastion_secrets" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Condition.ArnLike["aws:PrincipalArn"] == ["arn:aws:iam::*:role/ncode-bastion-*", "arn:aws:iam::*:role/ncode-bastion/*"]
+      if startswith(s.Sid, "BastionDeny")
+    ])
+    error_message = "The denial of secret values must bound the bastion's roles and the roles the change role creates alone, so the administrators can still read them (ADR-1011 decision 4)."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && s.Resource == "*" && toset(s.Action) == toset([
+        "secretsmanager:BatchGetSecretValue", "secretsmanager:GetSecretValue", "ssm:GetParameter", "ssm:GetParameterHistory",
+        "ssm:GetParameters", "ssm:GetParametersByPath",
+      ])
+      if s.Sid == "BastionDenySecretValues"
+    ])
+    error_message = "A policy must deny the bastion's roles the values in Secrets Manager and SSM Parameter Store."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["kms:Decrypt", "kms:ReEncryptFrom"])
+      && s.NotResource == "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
+      if s.Sid == "BastionDenyDecryptingButWithTheTrailKey"
+    ])
+    error_message = "A policy must deny the bastion's roles decrypting with any KMS key but the trail's."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["s3:GetObject", "s3:GetObjectVersion"])
+      && s.NotResource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/*"
+      if s.Sid == "BastionDenyObjectContentsButTheTrailLogs"
+    ])
+    error_message = "A policy must deny the bastion's roles the contents of every S3 object but the trail's logs."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["rolesanywhere:ImportCrl", "rolesanywhere:UpdateCrl"])
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+      if s.Sid == "DenyRevocationListChangesButByAdministrators"
+    ])
+    error_message = "A policy must deny importing or updating a revocation list to every principal but the administrators' role (ADR-1011 decision 6)."
   }
 }
