@@ -1040,6 +1040,14 @@ locals {
       NotResource = "arn:aws:iam::*:role${local.bastion_role_path}*"
     },
     {
+      Sid    = "DenyPolicyChangesOutsideTheBastionPath"
+      Effect = "Deny"
+      Action = [
+        "iam:CreatePolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion",
+      ]
+      NotResource = "arn:aws:iam::*:policy${local.bastion_role_path}*"
+    },
+    {
       Sid         = "DenyAssumingRolesOutsideTheBastionPath"
       Effect      = "Deny"
       Action      = "sts:AssumeRole"

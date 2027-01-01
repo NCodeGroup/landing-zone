@@ -930,6 +930,17 @@ run "bastion_guardrails" {
     condition = one([
       for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
       s.Effect == "Deny" && toset(s.Action) == toset([
+        "iam:CreatePolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion",
+      ]) && s.NotResource == "arn:aws:iam::*:policy/ncode-bastion/*"
+      if s.Sid == "DenyPolicyChangesOutsideTheBastionPath"
+    ])
+    error_message = "The guardrails must deny changing or deleting any managed policy but those under the bastion's path."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
         "kms:CreateGrant", "kms:PutKeyPolicy", "s3:DeleteBucketPolicy", "s3:PutAccessPointPolicy", "s3:PutBucketAcl",
         "s3:PutBucketPolicy", "s3:PutObjectAcl", "s3:PutObjectVersionAcl", "secretsmanager:DeleteResourcePolicy",
         "secretsmanager:PutResourcePolicy",
