@@ -130,7 +130,7 @@ variable "bastion_certificate_cn" {
   type        = string
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", var.bastion_certificate_cn))
-    error_message = "bastion_certificate_cn must be a common name of 1 to 64 letters, digits, dots, underscores and hyphens, without a wildcard."
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$", var.bastion_certificate_cn))
+    error_message = "bastion_certificate_cn must be a common name of 1 to 64 letters, digits, dots, underscores, hyphens and at signs, without a wildcard."
   }
 }
