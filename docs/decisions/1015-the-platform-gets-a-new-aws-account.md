@@ -23,8 +23,8 @@ up by hand; and every resource in it keeps the prefix
    the administrators' assignment. This amends ADR-1002 decision 3 and ADR-1006 decision 4: no account is transferred.
    What ADR-1006 decision 4 puts in the platform's account, and when production and the lab get accounts of their own,
    stays as it is.
-2. **The platform's resources:** `identity-platform`'s roots create them in `ncode-identity`, under the names Identity#751
-   gives them. What lives outside AWS and must not be made twice, such as the GitHub repository's settings, is adopted
+2. **The platform's resources:** `identity-platform`'s roots create them in `ncode-identity`, under the names
+   [Identity#751](https://github.com/NCodeGroup/Identity/issues/751) gives them. What lives outside AWS and must not be made twice, such as the GitHub repository's settings, is adopted
    with `import` blocks.
 3. **The old account** is closed once the platform's pipeline has run cleanly against `ncode-identity` and nothing
    names the old account. Its closing waits for the owner's word, and AWS keeps a closed account for 90 days, in which

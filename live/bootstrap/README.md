@@ -1,9 +1,9 @@
 # bootstrap
 
 The landing zone's first root: NCode Group's AWS organization, its service control policies, trail and budget, the
-`ncode-audit` and `ncode-identity` accounts, the S3 bucket and KMS key in `ncode-audit` that hold the landing zone's OpenTofu state, the
-administrators' sign-in through IAM Identity Center, and the bastion's IAM Roles Anywhere identity and its roles in
-every account.
+`ncode-audit` and `ncode-identity` accounts, the S3 bucket and KMS key in `ncode-audit` that hold the landing zone's
+OpenTofu state, the administrators' sign-in through IAM Identity Center, and the bastion's IAM Roles Anywhere identity
+and its roles in every account.
 
 | Creates | Why |
 | --- | --- |

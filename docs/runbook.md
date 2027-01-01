@@ -257,14 +257,14 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
 12. **Each later apply,** once its pull request has merged: in a new shell in `live/bootstrap`, set `AWS_PROFILE`, run
     `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email`,
-    `TF_VAR_identity_root_email`, `TF_VAR_budget_alert_email`, `TF_VAR_bastion_ca_certificate`, `TF_VAR_bastion_certificate_cn`,
-    `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as step 6 does; the passphrase and
-    the organization ID aren't needed again. Run `tofu init`. While `tofu state list` lists no
-    `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so the apply
-    adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
-    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`. An account that joins the organization gets its
-    entry in `member_accounts` in `main.tf` in the pull request that brings it in, so the apply assigns the
-    administrators to it; the administrators' assignments are never made or removed in the console.
+    `TF_VAR_identity_root_email`, `TF_VAR_budget_alert_email`, `TF_VAR_bastion_ca_certificate`,
+    `TF_VAR_bastion_certificate_cn`, `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as
+    step 6 does; the passphrase and the organization ID aren't needed again. Run `tofu init`. While `tofu state list`
+    lists no `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so
+    the apply adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
+    `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`. An account that joins the organization gets its entry
+    in `member_accounts` in `main.tf` in the pull request that brings it in, so the apply assigns the administrators to
+    it; the administrators' assignments are never made or removed in the console.
     - Who: the owner.
     - Check: the plan adds the administrators' assignment to each member account that has none and destroys or
       replaces no assignment, neither `aws_ssoadmin_account_assignment.administrators_management` nor an
@@ -836,6 +836,9 @@ organization, the old organization.
 | `<old management profile>` | The owner's AWS CLI profile for the old organization's management account |
 
 ### Create the Account
+
+Section 1's first applies, its steps 8 and 9, already create the account with a new organization: go on with step 3 then.
+Steps 1 and 2 create it in an organization whose first applies are done.
 
 1. **The account.** In a shell set up as section 1's step 12 says, plan and apply the account alone, since the provider
    that sets its alias needs its ID:

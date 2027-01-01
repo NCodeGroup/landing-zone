@@ -167,7 +167,7 @@ run "audit_root_email_is_a_sub_address" {
   expect_failures = [var.audit_root_email]
 }
 
-run "identity_root_email_is_the_accounts_sub_address" {
+run "identity_root_email_rejects_another_accounts_sub_address" {
   command = plan
 
   variables {
