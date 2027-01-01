@@ -11,6 +11,7 @@ requirements.
 | Component | Role |
 | --- | --- |
 | [`live/bootstrap`](../live/bootstrap/README.md) | The first OpenTofu root: NCode Group's AWS organization with its service control policies, trail and budget, the `ncode-audit` account, the bucket and KMS key in it that hold the landing zone's state, the administrators' IAM Identity Center sign-in, and the bastion's IAM Roles Anywhere identity and its roles in every account |
+| [`live/registrar`](../live/registrar/README.md) | The root of NCode Group's domains at Porkbun, the registrar: each domain's nameservers and DS records, set through Porkbun's API with a key limited to them |
 | [runbook.md](runbook.md) | The numbered manual steps: the roots' applies, and what no vendor's API does, each with who does it and how to check it |
 | `build/` and the `validate` workflow | The checks of every root under `live/`: format, enforced encryption, init, validate, tests with mocked providers, generated docs and the configuration scan |
 
