@@ -16,9 +16,8 @@ locals {
     }
     "nidentity.io" = {
       nameservers = ["david.ns.cloudflare.com", "savanna.ns.cloudflare.com"]
-      ds_records = {
-        "2371" = { algorithm = 13, digest_type = 2, digest = "3911A55ADADBE62E045270D6BABB88E1AD1DFE563EA28880461C84E6AA828249" }
-      }
+      # None while the zone moves between Cloudflare accounts: the runbook's section 3, steps 5 to 10
+      ds_records = {}
     }
     "ncodegroup.com" = {
       nameservers = ["ns1.he.net", "ns2.he.net", "ns3.he.net", "ns4.he.net", "ns5.he.net"]
