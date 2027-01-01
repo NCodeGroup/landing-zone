@@ -285,7 +285,11 @@ this repository, issues the bastion's client certificate, to a private key made 
 | `<account>` and `<account ID>` | A member account's name, such as `ncode-identity`, and its ID |
 
 13. **Import the revocation list,** after the apply that creates the trust anchor, in the shell of step 6 or 12. The
-    publisher role imports it and does nothing else:
+    publisher role imports it and does nothing else. `aws configure set` writes the role's profile into
+    `~/.aws/config`, or the file `AWS_CONFIG_FILE` names. Where a tool generates that file, such as one that writes a
+    profile for each account of the access portal, its next run drops the profile: write the same `role_arn`,
+    `source_profile` and `region` under `[profile ncode-bastion-crl-publisher]` in the file that tool reads personal
+    profiles from instead, and leave out the three `aws configure set` lines:
 
     ```powershell
     aws configure set role_arn (tofu output -raw bastion_crl_publisher_role_arn) --profile ncode-bastion-crl-publisher
@@ -322,6 +326,9 @@ this repository, issues the bastion's client certificate, to a private key made 
     source_profile = ncode-bastion-change
     region = <aws-region>
     ```
+
+    When the private key is held in the bastion's TPM without a password, add `--no-tpm-key-password` to both
+    `credential_process` lines, as `aws_signing_helper credential-process --help` describes: without it they fail.
 
     - Who: the owner, on the bastion.
     - Check: `aws sts get-caller-identity --profile <account>-read` prints the member account's ID and an ARN with
