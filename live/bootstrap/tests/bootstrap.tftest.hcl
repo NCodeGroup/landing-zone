@@ -5,6 +5,25 @@ mock_provider "aws" {
       json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}"
     }
   }
+
+  mock_data "aws_ssoadmin_instances" {
+    defaults = {
+      arns               = ["arn:aws:sso:::instance/ssoins-1111111111111111"]
+      identity_store_ids = ["d-1111111111"]
+    }
+  }
+
+  mock_resource "aws_ssoadmin_permission_set" {
+    defaults = {
+      arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  mock_resource "aws_identitystore_group" {
+    defaults = {
+      group_id = "11111111-2222-3333-4444-555555555555"
+    }
+  }
 }
 
 mock_provider "aws" {
@@ -448,4 +467,53 @@ run "additional_regions_are_region_codes" {
   }
 
   expect_failures = [var.additional_regions]
+}
+
+run "administrators" {
+  command = plan
+
+  assert {
+    condition     = aws_identitystore_group.administrators.display_name == "administrators" && aws_identitystore_group.administrators.identity_store_id == "d-1111111111"
+    error_message = "The administrators' group must be named administrators, in the instance's identity store (ADR-1005 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_ssoadmin_permission_set.administrators.name == "AdministratorAccess",
+      aws_ssoadmin_permission_set.administrators.session_duration == "PT1H",
+      aws_ssoadmin_permission_set.administrators.instance_arn == "arn:aws:sso:::instance/ssoins-1111111111111111",
+    ])
+    error_message = "The permission set must be AdministratorAccess, with one-hour sessions (ADR-1009 decision 4)."
+  }
+
+  assert {
+    condition     = aws_ssoadmin_managed_policy_attachment.administrators.managed_policy_arn == "arn:aws:iam::aws:policy/AdministratorAccess"
+    error_message = "The permission set must grant AWS's managed policy AdministratorAccess."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_ssoadmin_account_assignment.administrators_management.principal_type == "GROUP",
+      aws_ssoadmin_account_assignment.administrators_management.principal_id == aws_identitystore_group.administrators.group_id,
+      aws_ssoadmin_account_assignment.administrators_management.target_type == "AWS_ACCOUNT",
+      aws_ssoadmin_account_assignment.administrators_management.target_id == "111111111111",
+      aws_ssoadmin_account_assignment.administrators_management.permission_set_arn == aws_ssoadmin_permission_set.administrators.arn,
+    ])
+    error_message = "The administrators' group must be assigned to ncode-mgmt with the permission set."
+  }
+}
+
+run "identity_center_import_holds_identity_center_ids" {
+  command = plan
+
+  variables {
+    identity_center_import = {
+      instance_arn       = "arn:aws:sso:::instance/ssoins-1111111111111111"
+      identity_store_id  = "d-1111111111"
+      group_id           = "not-a-group-id"
+      permission_set_arn = "arn:aws:sso:::permissionSet/ssoins-1111111111111111/ps-1111111111111111"
+    }
+  }
+
+  expect_failures = [var.identity_center_import]
 }

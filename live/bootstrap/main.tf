@@ -555,3 +555,84 @@ resource "aws_organizations_policy_attachment" "member_accounts" {
   policy_id = aws_organizations_policy.member_accounts[each.key].id
   target_id = aws_organizations_organization.this.roots[0].id
 }
+
+# IAM Identity Center for the administrators (ADR-1005 decisions 1 to 3). The owner makes the instance, the group, the
+# permission set and its assignment to ncode-mgmt by hand before the first apply, since every apply signs in through
+# them; import blocks adopt them, and the root never creates them again.
+data "aws_ssoadmin_instances" "this" {}
+
+locals {
+  sso_instance_arn  = one(data.aws_ssoadmin_instances.this.arns)
+  identity_store_id = one(data.aws_ssoadmin_instances.this.identity_store_ids)
+
+  # Each import block adopts its resource only while identity_center_import is set.
+  identity_center_import = var.identity_center_import == null ? {} : { this = var.identity_center_import }
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_identitystore_group.administrators
+  id = "${each.value.identity_store_id}/${each.value.group_id}"
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_ssoadmin_permission_set.administrators
+  id = "${each.value.permission_set_arn},${each.value.instance_arn}"
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_ssoadmin_managed_policy_attachment.administrators
+  id = "arn:aws:iam::aws:policy/AdministratorAccess,${each.value.permission_set_arn},${each.value.instance_arn}"
+}
+
+import {
+  for_each = local.identity_center_import
+
+  to = aws_ssoadmin_account_assignment.administrators_management
+  id = "${each.value.group_id},GROUP,${var.management_account_id},AWS_ACCOUNT,${each.value.permission_set_arn},${each.value.instance_arn}"
+}
+
+resource "aws_identitystore_group" "administrators" {
+  identity_store_id = local.identity_store_id
+  display_name      = "administrators"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_ssoadmin_permission_set" "administrators" {
+  instance_arn     = local.sso_instance_arn
+  name             = local.administrator_permission_set
+  session_duration = "PT1H"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_ssoadmin_managed_policy_attachment" "administrators" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
+  managed_policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+
+resource "aws_ssoadmin_account_assignment" "administrators_management" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
+  principal_type     = "GROUP"
+  principal_id       = aws_identitystore_group.administrators.group_id
+  target_type        = "AWS_ACCOUNT"
+  target_id          = var.management_account_id
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [aws_ssoadmin_managed_policy_attachment.administrators]
+}
