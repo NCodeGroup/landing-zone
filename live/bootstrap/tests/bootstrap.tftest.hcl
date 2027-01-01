@@ -24,6 +24,12 @@ mock_provider "aws" {
       group_id = "11111111-2222-3333-4444-555555555555"
     }
   }
+
+  mock_resource "aws_rolesanywhere_trust_anchor" {
+    defaults = {
+      arn = "arn:aws:rolesanywhere:us-west-2:111111111111:trust-anchor/11111111-2222-3333-4444-555555555555"
+    }
+  }
 }
 
 mock_provider "aws" {
@@ -65,6 +71,20 @@ override_resource {
       name         = "Root"
       policy_types = []
     }]
+  }
+}
+
+override_resource {
+  target = aws_iam_role.bastion_read
+  values = {
+    arn = "arn:aws:iam::111111111111:role/ncode-bastion-read"
+  }
+}
+
+override_resource {
+  target = aws_iam_role.bastion_change
+  values = {
+    arn = "arn:aws:iam::111111111111:role/ncode-bastion-change"
   }
 }
 
@@ -648,4 +668,105 @@ run "bastion_certificate_cn_has_no_wildcard" {
   }
 
   expect_failures = [var.bastion_certificate_cn]
+}
+
+run "bastion_identity" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      aws_rolesanywhere_trust_anchor.bastion.name == "ncode-bastion",
+      aws_rolesanywhere_trust_anchor.bastion.enabled,
+      one(aws_rolesanywhere_trust_anchor.bastion.source).source_type == "CERTIFICATE_BUNDLE",
+      one(one(aws_rolesanywhere_trust_anchor.bastion.source).source_data).x509_certificate_data == var.bastion_ca_certificate,
+    ])
+    error_message = "The trust anchor must trust the certificate authority bastion_ca_certificate holds (ADR-1011 decision 1)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_rolesanywhere_profile.bastion.enabled,
+      aws_rolesanywhere_profile.bastion.duration_seconds == 3600,
+      toset(aws_rolesanywhere_profile.bastion.role_arns) == toset([aws_iam_role.bastion_read.arn, aws_iam_role.bastion_change.arn]),
+    ])
+    error_message = "The profile must hand out one-hour sessions of the read-only and the change role alone."
+  }
+
+  assert {
+    condition = alltrue([
+      for role in [aws_iam_role.bastion_read, aws_iam_role.bastion_change] :
+      length(jsondecode(role.assume_role_policy).Statement) == 1 && alltrue([
+        for s in jsondecode(role.assume_role_policy).Statement :
+        s.Effect == "Allow"
+        && s.Principal == { Service = "rolesanywhere.amazonaws.com" }
+        && toset(s.Action) == toset(["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"])
+        && s.Condition.ArnEquals["aws:SourceArn"] == aws_rolesanywhere_trust_anchor.bastion.arn
+        && s.Condition.StringEquals["aws:PrincipalTag/x509Subject/CN"] == "bastion.example"
+      ])
+    ])
+    error_message = "Both bastion roles must trust only the one client certificate, through the trust anchor (ADR-1011 decision 1)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_iam_role.bastion_read.name == "ncode-bastion-read",
+      aws_iam_role_policy_attachment.bastion_read.role == "ncode-bastion-read",
+      aws_iam_role_policy_attachment.bastion_read.policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess",
+      [
+        for s in jsondecode(aws_iam_role_policy.bastion_read.policy).Statement : s if s.Effect == "Allow"
+        ] == [{
+          Sid      = "AssumeTheReadRoleOfEachMemberAccount"
+          Effect   = "Allow"
+          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+          Resource = "arn:aws:iam::*:role/ncode-bastion-read"
+      }],
+    ])
+    error_message = "The read-only role must hold AWS's ReadOnlyAccess and may only assume the read-only role of each member account (ADR-1011 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_iam_role.bastion_change.name == "ncode-bastion-change",
+      [
+        for s in jsondecode(aws_iam_role_policy.bastion_change.policy).Statement : s if s.Effect == "Allow"
+        ] == [{
+          Sid      = "AssumeTheChangeRoleOfEachWorkloadAccount"
+          Effect   = "Allow"
+          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+          Resource = "arn:aws:iam::*:role/ncode-bastion-change"
+      }],
+    ])
+    error_message = "The change role may do nothing in ncode-mgmt but assume the change role of each workload account (ADR-1011 decision 3)."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in [aws_iam_role_policy.bastion_read.policy, aws_iam_role_policy.bastion_change.policy] :
+      toset([for s in jsondecode(p).Statement : s.Sid if s.Effect == "Deny"]) == toset(["DenySecretValues", "DenyDecryptingButWithTheTrailKey", "DenyObjectContentsButTheTrailLogs"])
+    ])
+    error_message = "Both bastion roles must be denied secret and sensitive values in ncode-mgmt, which no service control policy bounds (ADR-1011 decision 4)."
+  }
+
+  assert {
+    condition     = one(jsondecode(aws_iam_role.bastion_crl_publisher.assume_role_policy).Statement).Condition.ArnLike["aws:PrincipalArn"] == "arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+    error_message = "Only the administrators' IAM Identity Center role may assume the revocation list's publisher role (ADR-1011 decision 6)."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.bastion_crl_publisher.policy).Statement == [
+      {
+        Sid      = "ImportTheRevocationList"
+        Effect   = "Allow"
+        Action   = "rolesanywhere:ImportCrl"
+        Resource = "*"
+      },
+      {
+        Sid      = "UpdateTheRevocationList"
+        Effect   = "Allow"
+        Action   = "rolesanywhere:UpdateCrl"
+        Resource = "arn:aws:rolesanywhere:us-west-2:111111111111:crl/*"
+      },
+    ]
+    error_message = "The publisher role may import and update the revocation list and do nothing else (ADR-1011 decision 6)."
+  }
 }

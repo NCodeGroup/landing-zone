@@ -670,3 +670,196 @@ resource "aws_budgets_budget" "organization" {
     subscriber_email_addresses = [var.budget_alert_email]
   }
 }
+
+# The bastion's identity in ncode-mgmt: an IAM Roles Anywhere trust anchor and profile, and a read-only and a change
+# role that only the one client certificate the variables name can assume, with no IAM user and no access key
+# (ADR-1011).
+locals {
+  bastion_name           = "${local.organization}-bastion"
+  bastion_read_role      = "${local.bastion_name}-read"
+  bastion_change_role    = "${local.bastion_name}-change"
+  bastion_publisher_role = "${local.bastion_name}-crl-publisher"
+  bastion_boundary       = "${local.bastion_name}-boundary"
+
+  # Each role the change role creates lives under this path and carries the boundary.
+  bastion_role_path = "/${local.bastion_name}/"
+
+  # The bastion's own roles in every account, and each role the change role creates.
+  bastion_principal_arns = [
+    "arn:aws:iam::*:role/${local.bastion_name}-*",
+    "arn:aws:iam::*:role${local.bastion_role_path}*",
+  ]
+
+  read_only_policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+
+  # Secret and sensitive values stay out of the bastion's reach, but for the organization trail's logs (ADR-1011
+  # decision 4). The service control policy ncode-bastion denies them in every member account, and the roles' own
+  # policies in ncode-mgmt, which no service control policy bounds.
+  bastion_secret_statements = [
+    {
+      Sid    = "DenySecretValues"
+      Effect = "Deny"
+      Action = [
+        "secretsmanager:BatchGetSecretValue",
+        "secretsmanager:GetSecretValue",
+        "ssm:GetParameter",
+        "ssm:GetParameterHistory",
+        "ssm:GetParameters",
+        "ssm:GetParametersByPath",
+      ]
+      Resource = "*"
+    },
+    {
+      Sid         = "DenyDecryptingButWithTheTrailKey"
+      Effect      = "Deny"
+      Action      = ["kms:Decrypt", "kms:ReEncryptFrom"]
+      NotResource = aws_kms_key.trail.arn
+    },
+    {
+      Sid         = "DenyObjectContentsButTheTrailLogs"
+      Effect      = "Deny"
+      Action      = ["s3:GetObject", "s3:GetObjectVersion"]
+      NotResource = "${local.trail_bucket_arn}/*"
+    },
+  ]
+
+  bastion_trust_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "TrustTheBastionCertificate"
+        Effect    = "Allow"
+        Principal = { Service = "rolesanywhere.amazonaws.com" }
+        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
+        Condition = {
+          ArnEquals    = { "aws:SourceArn" = aws_rolesanywhere_trust_anchor.bastion.arn }
+          StringEquals = { "aws:PrincipalTag/x509Subject/CN" = var.bastion_certificate_cn }
+        }
+      },
+    ]
+  })
+}
+
+# Disabling the trust anchor cuts the bastion off at once, so an apply never turns it back on; the runbook does.
+resource "aws_rolesanywhere_trust_anchor" "bastion" {
+  name    = local.bastion_name
+  enabled = true
+
+  source {
+    source_type = "CERTIFICATE_BUNDLE"
+
+    source_data {
+      x509_certificate_data = var.bastion_ca_certificate
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [enabled]
+  }
+}
+
+resource "aws_rolesanywhere_profile" "bastion" {
+  name             = local.bastion_name
+  enabled          = true
+  duration_seconds = 3600
+  role_arns        = [aws_iam_role.bastion_read.arn, aws_iam_role.bastion_change.arn]
+}
+
+resource "aws_iam_role" "bastion_read" {
+  name                 = local.bastion_read_role
+  description          = "The bastion's read-only access, in ncode-mgmt and through the role of the same name in every member account"
+  assume_role_policy   = local.bastion_trust_policy
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "bastion_read" {
+  role       = aws_iam_role.bastion_read.name
+  policy_arn = local.read_only_policy_arn
+}
+
+resource "aws_iam_role_policy" "bastion_read" {
+  name = local.bastion_read_role
+  role = aws_iam_role.bastion_read.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat([
+      {
+        Sid      = "AssumeTheReadRoleOfEachMemberAccount"
+        Effect   = "Allow"
+        Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+        Resource = "arn:aws:iam::*:role/${local.bastion_read_role}"
+      },
+    ], local.bastion_secret_statements)
+  })
+}
+
+# The change role holds no permission in ncode-mgmt, which runs no workload: it only reaches the change role of each
+# workload account, which the guardrails bound.
+resource "aws_iam_role" "bastion_change" {
+  name                 = local.bastion_change_role
+  description          = "The bastion's access to change infrastructure, through the role of the same name in each workload account"
+  assume_role_policy   = local.bastion_trust_policy
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "bastion_change" {
+  name = local.bastion_change_role
+  role = aws_iam_role.bastion_change.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat([
+      {
+        Sid      = "AssumeTheChangeRoleOfEachWorkloadAccount"
+        Effect   = "Allow"
+        Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+        Resource = "arn:aws:iam::*:role/${local.bastion_change_role}"
+      },
+    ], local.bastion_secret_statements)
+  })
+}
+
+# Imports and updates the certificate authority's revocation list for the trust anchor, and does nothing else; only
+# the administrators, signed in through IAM Identity Center, assume it.
+resource "aws_iam_role" "bastion_crl_publisher" {
+  name                 = local.bastion_publisher_role
+  description          = "Imports and updates the revocation list of the bastion's certificate authority"
+  max_session_duration = 3600
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "TrustTheAdministrators"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${var.management_account_id}:root" }
+        Action    = "sts:AssumeRole"
+        Condition = {
+          ArnLike = { "aws:PrincipalArn" = "arn:aws:iam::${var.management_account_id}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${local.administrator_permission_set}_*" }
+        }
+      },
+    ]
+  })
+}
+
+# rolesanywhere:ImportCrl has no resource type, so it takes every resource; ncode-mgmt holds one trust anchor.
+#trivy:ignore:AWS-0057
+resource "aws_iam_role_policy" "bastion_crl_publisher" {
+  name = local.bastion_publisher_role
+  role = aws_iam_role.bastion_crl_publisher.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ImportTheRevocationList"
+        Effect   = "Allow"
+        Action   = "rolesanywhere:ImportCrl"
+        Resource = "*"
+      },
+      {
+        Sid      = "UpdateTheRevocationList"
+        Effect   = "Allow"
+        Action   = "rolesanywhere:UpdateCrl"
+        Resource = "arn:aws:rolesanywhere:${var.aws_region}:${var.management_account_id}:crl/*"
+      },
+    ]
+  })
+}
