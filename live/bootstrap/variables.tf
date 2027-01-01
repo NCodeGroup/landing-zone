@@ -101,8 +101,8 @@ variable "budget_alert_email" {
   sensitive   = true
 
   validation {
-    condition     = can(regex("^[^@+[:space:]]+\\+aws-budget@[^@[:space:]]+$", var.budget_alert_email))
-    error_message = "budget_alert_email must be the recovery mailbox's sub-address <mailbox>+aws-budget@<domain>."
+    condition     = can(regex("^[^@+[:space:]]+\\+ncode-budget@[^@[:space:]]+$", var.budget_alert_email))
+    error_message = "budget_alert_email must be the recovery mailbox's sub-address <mailbox>+ncode-budget@<domain>."
   }
 
   validation {
