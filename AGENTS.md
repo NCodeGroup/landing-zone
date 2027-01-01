@@ -15,7 +15,7 @@ For an agent working for someone without write access to this repository. First 
 - `.github/instructions/project-template.instructions.md` — the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. To change one of its rules, override it below or in a listed file.
 - `docs/decisions/` — this project's architecture decision records, and in `project-template/` the template's; read the ones a change touches before deciding otherwise.
 - Project instruction files: add one line for each, `` `<path>` — what it covers ``, never with an `@` for a file in `.github/instructions/`, which Copilot loads on its own and would load twice. Claude Code reads such a file through a `.claude/rules/<name>.md` that imports it with a line `@../../.github/instructions/<name>.instructions.md`.
-- `.github/instructions/opentofu.instructions.md` — the OpenTofu rules: the public repository's guardrails, the rule that agents never touch live infrastructure, roots and their encryption, versions and the local checks. `.claude/rules/opentofu.md` points Claude Code at it.
+- `.github/instructions/opentofu.instructions.md` — the OpenTofu rules: the public repository's guardrails, when an agent may touch live infrastructure, roots and their encryption, versions and the local checks. `.claude/rules/opentofu.md` points Claude Code at it.
 
 ## Commands
 

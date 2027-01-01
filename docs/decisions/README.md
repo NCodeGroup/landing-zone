@@ -72,7 +72,7 @@ records are indexed in [project-template/](project-template/README.md).
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [1000](./1000-the-landing-zone-covers-every-vendor.md) | The landing zone is NCode Group's account layer at every vendor, as code where the vendor's API allows | Accepted |
-| [1001](./1001-the-landing-zone-is-public.md) | The landing zone's code, decisions and issues live in the public NCodeGroup/landing-zone repository | Accepted |
+| [1001](./1001-the-landing-zone-is-public.md) | The landing zone's code, decisions and issues live in the public NCodeGroup/landing-zone repository | Accepted (amended by 1016) |
 | [1002](./1002-an-aws-organization-of-its-own.md) | NCode Group has an AWS organization of its own, whose management account runs no workload | Accepted (amended by 1015) |
 | [1003](./1003-owner-logins-use-recovery-sub-addresses.md) | Each owner account signs in with a unique sub-address of the owner's recovery mailbox | Accepted |
 | [1004](./1004-vendor-accounts-are-ncode-groups-own.md) | NCode Group's vendor accounts are its own, never shared with its operator's personal use | Accepted |
@@ -80,10 +80,11 @@ records are indexed in [project-template/](project-template/README.md).
 | [1006](./1006-aws-accounts-and-service-control-policies.md) | NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies | Accepted (amended by 1010, 1011 and 1015) |
 | [1007](./1007-budget-alerts-at-every-billing-vendor.md) | Every vendor that can bill NCode Group has a budget alert, sent to the owner's recovery mailbox | Accepted |
 | [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted (amended by 1013) |
-| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted (amended by 1011, 1013 and 1014) |
+| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted (amended by 1011, 1013, 1014 and 1016) |
 | [1010](./1010-trail-bucket-policy-exempts-the-apply-role.md) | The trail bucket's service control policy exempts the role the landing zone applies through | Accepted (amends 1006; amended by 1012) |
-| [1011](./1011-the-bastion-reads-without-a-sign-in.md) | The owner's bastion reads every AWS account without a sign-in, and changes workload accounts only within guardrails | Accepted (amends 1006 and 1009; amended by 1014) |
+| [1011](./1011-the-bastion-reads-without-a-sign-in.md) | The owner's bastion reads every AWS account without a sign-in, and changes workload accounts only within guardrails | Accepted (amends 1006 and 1009; amended by 1014 and 1016) |
 | [1012](./1012-administrators-sign-in-to-every-account.md) | The administrators sign in to every AWS account through IAM Identity Center, while OpenTofu reaches `ncode-audit` through `OrganizationAccountAccessRole` | Accepted (amends 1010) |
 | [1013](./1013-the-registrar-root-applies-with-a-porkbun-api-key.md) | The owner applies the registrar root with a Porkbun API key limited to the domains permission | Accepted (amends 1008 and 1009) |
 | [1014](./1014-the-bastion-reads-cloudflare-with-one-token-and-changes-it-with-another.md) | The owner's bastion reads NCode Group's Cloudflare account with one token, and changes its zones with another | Accepted (amends 1009 and 1011) |
 | [1015](./1015-the-platform-gets-a-new-aws-account.md) | The platform gets a new AWS account that the landing zone creates, and its old account is closed | Accepted (amends 1002 and 1006) |
+| [1016](./1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) | Bootstrap is applied by hand, and everything after it by GitHub Actions | Accepted (amends 1001, 1009 and 1011) |

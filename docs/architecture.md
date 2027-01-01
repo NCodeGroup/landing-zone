@@ -21,9 +21,12 @@ requirements.
 - The owner's bastion reads every account, and changes a workload account only within guardrails, with one-hour
   credentials from IAM Roles Anywhere and no sign-in; secret values stay out of its reach
   ([ADR-1011](decisions/1011-the-bastion-reads-without-a-sign-in.md)).
-- No workflow holds credentials for the landing zone: the owner applies each root by hand, with short-lived
-  credentials, and CI only formats, validates, tests and scans the code
-  ([ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)).
+- Bootstrap, every change that can grant access or widen a pipeline, is applied from a shell with the owner's sign-in
+  and short-lived credentials. Every other root is applied by a GitHub Actions pipeline of its own, from `main` alone:
+  the owner reviews the plan file and approves the run, and the apply uses that same file
+  ([ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md),
+  [ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)). Both roots above are bootstrap, and
+  no workflow holds a credential for either.
 
 ## Build and Release
 
