@@ -38,7 +38,8 @@ A step changes in the same pull request as the code or the decision it follows.
 
 [`live/bootstrap`](../live/bootstrap/README.md) adopts NCode Group's AWS organization and creates the `ncode-audit`
 account and, in it, the bucket and the KMS key that hold the landing zone's state, and adds the organization's trail,
-service control policies and budget and the administrators' IAM Identity Center sign-in, which it adopts
+service control policies and budget, the administrators' IAM Identity Center sign-in, which it adopts, and the
+bastion's IAM Roles Anywhere identity and its roles in every member account
 ([ADR-1002](decisions/1002-an-aws-organization-of-its-own.md),
 [ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md)). Its first applies run on local state encrypted
 with a passphrase; then its state moves into the bucket it created and is encrypted with the key it created
@@ -54,9 +55,12 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    - Check: signed in as the root user, the console's account page names the account `ncode-mgmt`, and IAM's security
      credentials page lists an MFA device for the root user.
 2. **The organization.** Signed in as the root user, open AWS Organizations and choose *Create an organization*, with
-   all features. Copy the organization ID, `o-` and its letters and digits, into the password manager.
+   all features. Copy the organization ID, `o-` and its letters and digits, into the password manager. Then open
+   CloudFormation, *StackSets*, and choose *Activate trusted access with AWS Organizations*, which the bastion's roles
+   in every member account need.
    - Who: the owner.
-   - Check: AWS Organizations shows `ncode-mgmt` as the management account of the organization.
+   - Check: AWS Organizations shows `ncode-mgmt` as the management account of the organization, and its *Services*
+     page lists CloudFormation StackSets with trusted access enabled.
 3. **IAM Identity Center,** which the owner signs in through for every apply. Still signed in as the root user of
    `ncode-mgmt`:
    1. Switch the console to `<aws-region>`, since the primary Region can't change later, then enable IAM Identity
@@ -115,6 +119,8 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    $env:TF_VAR_audit_root_email = Read-Host 'Root email of ncode-audit'
    $env:TF_VAR_organization_id = Read-Host 'Organization ID'
    $env:TF_VAR_budget_alert_email = Read-Host 'Budget alert email'
+   $env:TF_VAR_bastion_ca_certificate = Get-Content -Raw (Read-Host 'Path of the bastion CA certificate')
+   $env:TF_VAR_bastion_certificate_cn = Read-Host 'Common name of the bastion certificate'
    $env:TF_VAR_state_passphrase = Read-Host -MaskInput 'State passphrase'
    ```
 
@@ -127,6 +133,8 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    | Root email of ncode-audit | `<mailbox>+ncode-audit@<domain>`, with exactly that suffix, for the account step 8 creates |
    | Organization ID | The ID of step 2, `o-` and its letters and digits |
    | Budget alert email | `<mailbox>+aws-budget@<domain>`, with exactly that suffix, off NCode Group's domains |
+   | Path of the bastion CA certificate | The path of the PEM certificate of the certificate authority that issues the bastion's client certificate, outside every clone |
+   | Common name of the bastion certificate | The common name in the subject of the bastion's client certificate |
    | State passphrase | The passphrase of step 5 |
 
    The AWS session lasts one hour, the permission set's session duration: when a command fails because the token
@@ -213,10 +221,13 @@ with a passphrase; then its state moves into the bucket it created and is encryp
      and the group's assignment to `ncode-mgmt`, creates or replaces none of them, and changes none of them but to
      add the root's `source` tag to the permission set. Otherwise it only adds: the audit account's alias, the state
      key and its alias, the state bucket and its settings, the trail key and its alias, the trail bucket and its
-     settings, the organization trail, the three service control policies and their attachments to the
-     organization's root, and the budget. After the apply, `tofu output state_bucket` prints
-     `ncode-audit-tofu-state-` and the audit account's ID, AWS Organizations lists the three policies on the root,
-     and CloudTrail lists the trail `ncode-organization` as logging.
+     settings, the organization trail, the four service control policies and their attachments to the
+     organization's root, the budget, the bastion's trust anchor, profile, three roles and their policies in
+     `ncode-mgmt`, and its two stack sets and their instances. After the apply, `tofu output state_bucket` prints
+     `ncode-audit-tofu-state-` and the audit account's ID, AWS Organizations lists the four policies on the root,
+     CloudTrail lists the trail `ncode-organization` as logging, and CloudFormation's *StackSets* page shows the
+     instances of `ncode-bastion-read` and `ncode-bastion-change` as current. Import the revocation list, as step 13
+     says, before the bastion first signs in.
 
 ### The Move of the State into the Bucket
 
@@ -241,13 +252,121 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
 12. **Each later apply,** once its pull request has merged: in a new shell in `live/bootstrap`, set `AWS_PROFILE`, run
     `aws sso login`, and set `TF_VAR_management_account_id`, `TF_VAR_aws_region`, `TF_VAR_audit_root_email`,
-    `TF_VAR_budget_alert_email`, `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as
-    step 6 does; the passphrase and the organization ID aren't needed again. Run `tofu init`. While `tofu state list`
-    lists no `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so
-    the apply adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
+    `TF_VAR_budget_alert_email`, `TF_VAR_bastion_ca_certificate`, `TF_VAR_bastion_certificate_cn`,
+    `TF_VAR_audit_account_id` and, where step 6 says, `TF_VAR_additional_regions`, as step 6 does; the passphrase and
+    the organization ID aren't needed again. Run `tofu init`. While `tofu state list` lists no
+    `aws_ssoadmin_permission_set.administrators`, also set `TF_VAR_identity_center_import` as step 9 does, so the apply
+    adopts the IAM Identity Center resources. Then run `tofu plan -out bootstrap.tfplan`, review the plan,
     `tofu apply bootstrap.tfplan`, and delete `bootstrap.tfplan`.
     - Who: the owner.
     - Check: a `tofu plan` after the apply reports no changes.
+
+### The Bastion's Access
+
+The owner's bastion, one machine, reads every account and changes a workload account without a sign-in, through IAM
+Roles Anywhere in `ncode-mgmt`
+([ADR-1011](decisions/1011-the-bastion-reads-without-a-sign-in.md)). It uses `ncode-bastion-read` by default, and
+`ncode-bastion-change` only when firefighting needs a change that the product's GitHub Actions can't make in time; the
+code is brought in line through a pull request after each such change. The owner's certificate authority, outside
+this repository, issues the bastion's client certificate, to a private key made on the bastion that never leaves it.
+
+| Placeholder | Meaning |
+| --- | --- |
+| `<certificate file>` and `<key file>` | The bastion's client certificate and its private key, on the bastion |
+| `<crl file>` | The certificate authority's revocation list, as it publishes it |
+| `<account>` and `<account ID>` | A member account's name, such as `ncode-identity`, and its ID |
+
+13. **Import the revocation list,** after the apply that creates the trust anchor, in the shell of step 6 or 12. The
+    publisher role imports it and does nothing else:
+
+    ```powershell
+    aws configure set role_arn (tofu output -raw bastion_crl_publisher_role_arn) --profile ncode-bastion-crl-publisher
+    aws configure set source_profile ncode-mgmt-admin --profile ncode-bastion-crl-publisher
+    aws configure set region $env:TF_VAR_aws_region --profile ncode-bastion-crl-publisher
+    $anchor = tofu output -raw bastion_trust_anchor_arn
+    aws rolesanywhere import-crl --profile ncode-bastion-crl-publisher --name ncode-bastion --enabled --trust-anchor-arn $anchor --crl-data fileb://<crl file>
+    ```
+
+    - Who: the owner.
+    - Check: `aws rolesanywhere list-crls --profile ncode-mgmt-admin` lists `ncode-bastion`, enabled, with the trust
+      anchor's ARN; note its CRL ID in the password manager for step 17.
+14. **Set the bastion up.** Install AWS's signing helper, `aws_signing_helper`, on the bastion, and add these profiles
+    to its `~/.aws/config`, with the ARNs `tofu output` prints for `bastion_trust_anchor_arn`, `bastion_profile_arn`,
+    `bastion_read_role_arn` and `bastion_change_role_arn`, and a pair of member profiles for each member account, but
+    only the read profile for `ncode-audit`:
+
+    ```ini
+    [profile ncode-bastion-read]
+    credential_process = aws_signing_helper credential-process --certificate <certificate file> --private-key <key file> --trust-anchor-arn <trust anchor ARN> --profile-arn <profile ARN> --role-arn <read role ARN>
+    region = <aws-region>
+
+    [profile ncode-bastion-change]
+    credential_process = aws_signing_helper credential-process --certificate <certificate file> --private-key <key file> --trust-anchor-arn <trust anchor ARN> --profile-arn <profile ARN> --role-arn <change role ARN>
+    region = <aws-region>
+
+    [profile <account>-read]
+    role_arn = arn:aws:iam::<account ID>:role/ncode-bastion-read
+    source_profile = ncode-bastion-read
+    region = <aws-region>
+
+    [profile <account>-change]
+    role_arn = arn:aws:iam::<account ID>:role/ncode-bastion-change
+    source_profile = ncode-bastion-change
+    region = <aws-region>
+    ```
+
+    - Who: the owner, on the bastion.
+    - Check: `aws sts get-caller-identity --profile <account>-read` prints the member account's ID and an ARN with
+      `ncode-bastion-read` in it, for each member account.
+15. **Check what the bastion can and can't do,** from the bastion, in a workload account and in `ncode-audit`:
+    - `aws secretsmanager list-secrets --profile <account>-read` lists the secrets' names, and
+      `aws secretsmanager get-secret-value --secret-id <a secret's name> --profile <account>-read` fails with
+      `AccessDeniedException` and an explicit deny in a service control policy; so does the same read with
+      `--profile <account>-change`.
+    - `aws sqs create-queue --queue-name ncode-bastion-check --profile <account>-read` fails with an access denied
+      error: the read-only role changes nothing.
+    - `aws iam create-user --user-name ncode-bastion-check --profile <account>-change` and
+      `aws sts assume-role --role-arn arn:aws:iam::<account ID>:role/OrganizationAccountAccessRole --role-session-name check --profile <account>-change`
+      both fail with an access denied error: the guardrails hold.
+    - `aws iam get-role --role-name ncode-bastion-change --profile ncode-audit-read` fails with `NoSuchEntity`:
+      `ncode-audit` has no change role.
+    - `aws s3 ls s3://ncode-audit-cloudtrail-<audit account ID>/AWSLogs/ --recursive --profile ncode-audit-read` lists
+      the trail's log files, and `aws s3 cp` of one of them to a local file succeeds.
+    - The administrators, signed in through IAM Identity Center and reaching the account through
+      `OrganizationAccountAccessRole`, still read the secret of the first check.
+    - Who: the owner.
+    - Check: each command answers as its line says.
+16. **Renew the certificate** before it expires: make a new private key on the bastion, have the certificate authority
+    issue a certificate to it with the same subject, and put both in place of the files the `credential_process` lines
+    name. Then revoke the old certificate, as step 17 says.
+    - Who: the owner, on the bastion and at the certificate authority.
+    - Check: `aws sts get-caller-identity --profile ncode-bastion-read` prints the read-only role's ARN, and the new
+      certificate's expiry date is the one the certificate authority issued.
+17. **Revoke a certificate:** the certificate authority revokes it and publishes a new revocation list, and the
+    publisher role updates the trust anchor's copy, in a shell signed in as step 12 says:
+
+    ```powershell
+    aws rolesanywhere update-crl --profile ncode-bastion-crl-publisher --crl-id <CRL ID> --crl-data fileb://<crl file>
+    ```
+
+    Sessions handed out before the update last up to an hour; step 18 ends them sooner.
+    - Who: the owner.
+    - Check: on the bastion, `aws sts get-caller-identity --profile ncode-bastion-read` with the revoked certificate
+      fails with an access denied error.
+18. **Cut the bastion off at once:** signed in as step 12 says, disable the trust anchor, whose ID ends the ARN that
+    `tofu output -raw bastion_trust_anchor_arn` prints, then choose *Revoke active sessions* on `ncode-bastion-read`
+    and `ncode-bastion-change` in IAM in `ncode-mgmt`, and on the roles of the same names in each member account the
+    bastion used:
+
+    ```powershell
+    aws rolesanywhere disable-trust-anchor --profile ncode-mgmt-admin --trust-anchor-id <trust anchor ID>
+    ```
+
+    No apply turns the trust anchor back on: `aws rolesanywhere enable-trust-anchor` does, by hand, once the cause is
+    dealt with.
+    - Who: the owner.
+    - Check: `aws rolesanywhere get-trust-anchor --trust-anchor-id <trust anchor ID> --profile ncode-mgmt-admin`
+      shows `enabled` as false, and on the bastion `aws sts get-caller-identity --profile ncode-bastion-read` fails.
 
 ### Rollback
 
