@@ -1,6 +1,6 @@
 # 1010. The trail bucket's service control policy exempts the role the landing zone applies through
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1012)
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
 - **Amends:** 1006
