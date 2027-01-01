@@ -98,6 +98,7 @@ $protected = @(
     '"aws_cloudtrail" "organization"',
     '"aws_identitystore_group" "administrators"',
     '"aws_ssoadmin_permission_set" "administrators"',
+    '"aws_ssoadmin_managed_policy_attachment" "administrators"',
     '"aws_ssoadmin_account_assignment" "administrators_management"'
 )
 foreach ($resource in $protected) {

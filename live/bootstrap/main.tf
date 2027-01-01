@@ -620,6 +620,10 @@ resource "aws_ssoadmin_managed_policy_attachment" "administrators" {
   instance_arn       = local.sso_instance_arn
   permission_set_arn = aws_ssoadmin_permission_set.administrators.arn
   managed_policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_ssoadmin_account_assignment" "administrators_management" {
