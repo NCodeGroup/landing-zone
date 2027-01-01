@@ -281,7 +281,8 @@ this repository, issues the bastion's client certificate, to a private key made 
 | Placeholder | Meaning |
 | --- | --- |
 | `<certificate file>` and `<key file>` | The bastion's client certificate and its private key, on the bastion |
-| `<crl file>` | The certificate authority's revocation list, as it publishes it |
+| `<published crl file>` and `<crl file>` | The certificate authority's revocation list, as it publishes it and as PEM |
+| `<CA certificate file>` | The PEM certificate of step 6, of the certificate authority that issues the client certificate |
 | `<account>` and `<account ID>` | A member account's name, such as `ncode-identity`, and its ID |
 
 13. **Import the revocation list,** after the apply that creates the trust anchor, in the shell of step 6 or 12. The
@@ -289,19 +290,22 @@ this repository, issues the bastion's client certificate, to a private key made 
     `~/.aws/config`, or the file `AWS_CONFIG_FILE` names. Where a tool generates that file, such as one that writes a
     profile for each account of the access portal, its next run drops the profile: write the same `role_arn`,
     `source_profile` and `region` under `[profile ncode-bastion-crl-publisher]` in the file that tool reads personal
-    profiles from instead, and leave out the three `aws configure set` lines:
+    profiles from instead, and leave out the three `aws configure set` lines. The import takes the list as PEM, and a
+    certificate authority usually publishes it as DER, which the `openssl` line converts; for a list published as PEM,
+    write `-inform PEM` there:
 
     ```powershell
     aws configure set role_arn (tofu output -raw bastion_crl_publisher_role_arn) --profile ncode-bastion-crl-publisher
     aws configure set source_profile ncode-mgmt-admin --profile ncode-bastion-crl-publisher
     aws configure set region $env:TF_VAR_aws_region --profile ncode-bastion-crl-publisher
     $anchor = tofu output -raw bastion_trust_anchor_arn
+    openssl crl -inform DER -in <published crl file> -CAfile <CA certificate file> -out <crl file>
     aws rolesanywhere import-crl --profile ncode-bastion-crl-publisher --name ncode-bastion --enabled --trust-anchor-arn $anchor --crl-data fileb://<crl file>
     ```
 
     - Who: the owner.
-    - Check: `aws rolesanywhere list-crls --profile ncode-mgmt-admin` lists `ncode-bastion`, enabled, with the trust
-      anchor's ARN; note its CRL ID in the password manager for step 17.
+    - Check: `openssl` prints `verify OK`, and `aws rolesanywhere list-crls --profile ncode-mgmt-admin` lists
+      `ncode-bastion`, enabled, with the trust anchor's ARN; note its CRL ID in the password manager for step 17.
 14. **Set the bastion up.** Install AWS's signing helper, `aws_signing_helper`, on the bastion, and add these profiles
     to its `~/.aws/config`, with the ARNs `tofu output` prints for `bastion_trust_anchor_arn`, `bastion_profile_arn`,
     `bastion_read_role_arn` and `bastion_change_role_arn`, and a pair of member profiles for each member account, but
@@ -361,6 +365,7 @@ this repository, issues the bastion's client certificate, to a private key made 
     publisher role updates the trust anchor's copy, in a shell signed in as step 12 says:
 
     ```powershell
+    openssl crl -inform DER -in <published crl file> -CAfile <CA certificate file> -out <crl file>
     aws rolesanywhere update-crl --profile ncode-bastion-crl-publisher --crl-id <CRL ID> --crl-data fileb://<crl file>
     ```
 
