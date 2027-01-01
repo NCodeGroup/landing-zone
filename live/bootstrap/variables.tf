@@ -94,3 +94,19 @@ variable "identity_center_import" {
     error_message = "identity_center_import must hold an instance ARN, an identity store ID, a group ID and a permission set ARN, as aws sso-admin and aws identitystore print them, or be null."
   }
 }
+
+variable "budget_alert_email" {
+  description = "Address the organization's budget alerts go to: the recovery mailbox's sub-address for them, off NCode Group's domains (ADR-1007)."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@+[:space:]]+\\+aws-budget@[^@[:space:]]+$", var.budget_alert_email))
+    error_message = "budget_alert_email must be the recovery mailbox's sub-address <mailbox>+aws-budget@<domain>."
+  }
+
+  validation {
+    condition     = !can(regex("@(ncode\\.io|nidentity\\.io|ncodegroup\\.com|ncodegroup\\.net)$", lower(var.budget_alert_email)))
+    error_message = "budget_alert_email must be off NCode Group's domains (ADR-1007 decision 4)."
+  }
+}

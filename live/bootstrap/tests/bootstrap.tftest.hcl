@@ -79,6 +79,7 @@ variables {
   management_account_id = "111111111111"
   aws_region            = "us-west-2"
   audit_root_email      = "owner+ncode-audit@example.com"
+  budget_alert_email    = "owner+aws-budget@example.com"
 }
 
 run "account_names" {
@@ -516,4 +517,55 @@ run "identity_center_import_holds_identity_center_ids" {
   }
 
   expect_failures = [var.identity_center_import]
+}
+
+run "organization_budget" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      aws_budgets_budget.organization.budget_type == "COST",
+      aws_budgets_budget.organization.time_unit == "MONTHLY",
+      aws_budgets_budget.organization.limit_unit == "USD",
+      tonumber(aws_budgets_budget.organization.limit_amount) == 20,
+      length(aws_budgets_budget.organization.cost_filter) == 0,
+    ])
+    error_message = "The budget must be one monthly cost budget of 20 USD over the whole organization (ADR-1007 decisions 1 and 3)."
+  }
+
+  assert {
+    condition = toset([
+      for n in aws_budgets_budget.organization.notification : n.notification_type
+      if n.comparison_operator == "GREATER_THAN" && n.threshold == 100 && n.threshold_type == "PERCENTAGE"
+    ]) == toset(["ACTUAL", "FORECASTED"])
+    error_message = "The budget must alert when actual spend and when forecast spend pass the amount (ADR-1007 decision 1)."
+  }
+
+  assert {
+    condition = alltrue([
+      for n in aws_budgets_budget.organization.notification :
+      nonsensitive(n.subscriber_email_addresses == toset(["owner+aws-budget@example.com"])) && try(length(n.subscriber_sns_topic_arns), 0) == 0
+    ])
+    error_message = "Each alert must go to budget_alert_email alone (ADR-1007 decision 4)."
+  }
+}
+
+run "budget_alert_email_is_a_sub_address" {
+  command = plan
+
+  variables {
+    budget_alert_email = "owner@example.com"
+  }
+
+  expect_failures = [var.budget_alert_email]
+}
+
+run "budget_alert_email_is_off_ncode_groups_domains" {
+  command = plan
+
+  variables {
+    budget_alert_email = "owner+aws-budget@ncode.io"
+  }
+
+  expect_failures = [var.budget_alert_email]
 }

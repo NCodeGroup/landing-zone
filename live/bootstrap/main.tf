@@ -636,3 +636,32 @@ resource "aws_ssoadmin_account_assignment" "administrators_management" {
 
   depends_on = [aws_ssoadmin_managed_policy_attachment.administrators]
 }
+
+# The organization's one budget, in ncode-mgmt and over every account (ADR-1007 decisions 1, 3 and 4).
+locals {
+  aws_monthly_budget_usd = "20"
+}
+
+resource "aws_budgets_budget" "organization" {
+  name         = "${local.organization}-organization"
+  budget_type  = "COST"
+  limit_amount = local.aws_monthly_budget_usd
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_alert_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.budget_alert_email]
+  }
+}
