@@ -126,7 +126,7 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    - Who: the owner.
    - Check: `aws sts get-caller-identity` prints the management account's ID.
 7. **The override file.** Make the state folder, any folder of the owner's own outside every Git clone and every synced
-   folder, such as this one, and print its full path:
+   folder, such as the one this command makes, and print its full path:
 
    ```powershell
    (New-Item -ItemType Directory -Force "$HOME/.local/state/ncode-landing-zone").FullName
