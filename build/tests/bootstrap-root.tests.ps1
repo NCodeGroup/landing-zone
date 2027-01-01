@@ -8,8 +8,8 @@
 # resource's `prevent_destroy` nor a provider's default tags. This script reads versions.tf, providers.tf and main.tf,
 # without their comment lines, and fails when the state or the plan block lacks the aws_kms method as its primary, the
 # pbkdf2 method as its fallback or `enforced = true`; when the aws_kms key provider or the backend names another key
-# alias or bucket than main.tf creates; when one of the four resources that hold the organization, the audit account
-# and the state lacks `prevent_destroy = true`; or when a provider lacks the default tags.
+# alias or bucket than main.tf creates; when a resource that holds the organization, the audit account, the state or
+# the organization trail lacks `prevent_destroy = true`; or when a provider lacks the default tags.
 [CmdletBinding()]
 param()
 
@@ -87,7 +87,16 @@ foreach ($name in 'state', 'plan') {
 Test-Case 'the backend names the bucket by local.state_bucket_prefix' (Test-Line $backend 'bucket\s*=\s*"\$\{local\.state_bucket_prefix\}-\$\{var\.audit_account_id\}"')
 Test-Case 'the state key alias is local.state_key_alias' (Test-Line @(Get-Block $main 'resource "aws_kms_alias" "state"')[0] 'name\s*=\s*local\.state_key_alias')
 
-foreach ($resource in '"aws_organizations_organization" "this"', '"aws_organizations_account" "audit"', '"aws_kms_key" "state"', '"aws_s3_bucket" "state"') {
+$protected = @(
+    '"aws_organizations_organization" "this"',
+    '"aws_organizations_account" "audit"',
+    '"aws_kms_key" "state"',
+    '"aws_s3_bucket" "state"',
+    '"aws_kms_key" "trail"',
+    '"aws_s3_bucket" "trail"',
+    '"aws_cloudtrail" "organization"'
+)
+foreach ($resource in $protected) {
     $lifecycle = @(Get-Block @(Get-Block $main "resource $resource")[0] 'lifecycle')[0]
     Test-Case "resource $resource sets prevent_destroy = true" (Test-Line $lifecycle 'prevent_destroy\s*=\s*true')
 }
