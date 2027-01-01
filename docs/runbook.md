@@ -30,7 +30,7 @@ A step changes in the same pull request as the code or the decision it follows.
 | Placeholder | Meaning |
 | --- | --- |
 | `<mailbox>@<domain>` | The owner's recovery mailbox, off NCode Group's domains |
-| `<mailbox>+<name>@<domain>` | Its sub-address for one account, such as `<mailbox>+ncode-audit@<domain>` |
+| `<mailbox>+<name>@<domain>` | Its sub-address for one account, such as `<mailbox>+ncode-audit@<domain>`. A vendor login's name is `ncode-<vendor>`, since the owner's mailbox can hold a personal login at the same vendor |
 | `<aws-region>` | The Region of the landing zone's state, `us-west-2` |
 | `<state folder>` | A folder on the owner's machine outside every clone, for the first applies' local state |
 
@@ -398,8 +398,8 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
 
 ### Open the Account
 
-1. **Sign up** at porkbun.com with the login email `<mailbox>+porkbun@<domain>`, a username of NCode Group's own, and
-   NCode Group's phone number and mailing address. Store the username and the password in the password manager.
+1. **Sign up** at porkbun.com with the login email `<mailbox>+ncode-porkbun@<domain>`, a username of NCode Group's own,
+   and NCode Group's phone number and mailing address. Store the username and the password in the password manager.
    - Who: the owner.
    - Check: the owner signs in to the new account, and its account page shows the sub-address as its email.
 2. **Secure the sign-in.** Under *Account*, *Security and sign-in*, register a passkey or a hardware security key, and
@@ -426,7 +426,7 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
    *Domain Management*, open its *Details*, choose *Push Domain* under *Account Transfer*, enter the new account's
    username and submit.
    - Who: the owner, in the personal account.
-   - Check: the push email reaches `<mailbox>+porkbun@<domain>`.
+   - Check: the push email reaches `<mailbox>+ncode-porkbun@<domain>`.
 7. **Accept the push** with the email's *ACCEPT TRANSFER* link, within 72 hours, signed in to the new account.
    - Who: the owner, in the new account.
    - Check: the domain is listed in the new account and no longer in the personal one, and the two `nslookup` commands
@@ -475,8 +475,8 @@ new account in a change of its own.
 
 ### Open the Account
 
-1. **Sign up** at Cloudflare with the login email `<mailbox>+cloudflare@<domain>`, on the Free plan, which needs no
-   payment method.
+1. **Sign up** at Cloudflare with the login email `<mailbox>+ncode-cloudflare@<domain>`, on the Free plan, which needs
+   no payment method.
    - Who: the owner.
    - Check: the owner signs in to the new account, and its profile shows the sub-address as its email.
 2. **Secure the sign-in.** Under *My Profile*, *Authentication*, add a hardware security key or a passkey as the
@@ -560,7 +560,7 @@ nuget.org signs people in with a Microsoft account and requires two-factor authe
    - Check: the Microsoft account's security page lists the passkey or the key.
 2. **`NCode` as an organization.** When `NCode` is a user account, transform it into an organization from *Manage
    Organizations*, *Transform your account to an organization*, naming the owner's own user account as its
-   administrator. Set the organization's email to `<mailbox>+nuget@<domain>`.
+   administrator. Set the organization's email to `<mailbox>+ncode-nuget@<domain>`.
    - Who: the owner.
    - Check: *Manage Organizations* lists `NCode` as an organization with the owner as its administrator, and the
      `NCode` profile still lists NCode Group's packages.
@@ -577,7 +577,7 @@ own; npm's two-factor authentication takes a security key, which can be a passke
 and an organization's owner can require it of every member
 ([npm](https://docs.npmjs.com/requiring-two-factor-authentication-in-your-organization), read 2026-12-31).
 
-1. **The owner's own sign-in.** The owner's npm user account, with the email `<mailbox>+npm@<domain>`, turns on
+1. **The owner's own sign-in.** The owner's npm user account, with the email `<mailbox>+ncode-npm@<domain>`, turns on
    two-factor authentication with a security key, and keeps its recovery codes offline.
    - Who: the owner.
    - Check: the account's settings page shows two-factor authentication enabled with a security key.
