@@ -1,6 +1,6 @@
 # 1006. NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies
 
-- **Status:** Accepted (amended by 1010 and 1011)
+- **Status:** Accepted (amended by 1010, 1011 and 1015)
 - **Date:** 2026-12-31
 - **Deciders:** NCode Group
 

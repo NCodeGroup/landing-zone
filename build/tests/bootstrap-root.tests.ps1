@@ -8,7 +8,7 @@
 # resource's `prevent_destroy` nor a provider's default tags. This script reads versions.tf, providers.tf and main.tf,
 # without their comment lines, and fails when the state or the plan block lacks the aws_kms method as its primary, the
 # pbkdf2 method as its fallback or `enforced = true`; when the aws_kms key provider or the backend names another key
-# alias or bucket than main.tf creates; when a resource that holds the organization, the audit account, the state, the
+# alias or bucket than main.tf creates; when a resource that holds the organization, a member account, the state, the
 # organization trail or the administrators' sign-in lacks `prevent_destroy = true`; or when a provider lacks the
 # default tags.
 [CmdletBinding()]
@@ -91,6 +91,7 @@ Test-Case 'the state key alias is local.state_key_alias' (Test-Line @(Get-Block 
 $protected = @(
     '"aws_organizations_organization" "this"',
     '"aws_organizations_account" "audit"',
+    '"aws_organizations_account" "identity"',
     '"aws_kms_key" "state"',
     '"aws_s3_bucket" "state"',
     '"aws_kms_key" "trail"',
@@ -107,7 +108,7 @@ foreach ($resource in $protected) {
 }
 
 $aws = @(Get-Block $providers 'provider "aws"')
-Test-Case 'providers.tf has the two aws providers' ($aws.Count -eq 2)
+Test-Case 'providers.tf has the three aws providers' ($aws.Count -eq 3)
 foreach ($provider in $aws) {
     Test-Case 'each aws provider tags its resources with local.tags' (Test-Line @(Get-Block $provider 'default_tags')[0] 'tags\s*=\s*local\.tags')
 }

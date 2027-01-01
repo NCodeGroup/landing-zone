@@ -1,6 +1,6 @@
 # 1002. NCode Group has an AWS organization of its own, whose management account runs no workload
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1015)
 - **Date:** 2026-12-31
 - **Deciders:** NCode Group
 

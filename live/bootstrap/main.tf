@@ -3,8 +3,9 @@ locals {
   organization            = "ncode"
   management_account_name = "${local.organization}-mgmt"
   audit_account_name      = "${local.organization}-audit"
+  identity_account_name   = "${local.organization}-identity"
 
-  # The role AWS Organizations creates in each account it creates, which the audit provider assumes.
+  # The role AWS Organizations creates in each account it creates, which the audit and identity providers assume.
   audit_access_role = "OrganizationAccountAccessRole"
 
   # The backend and the encryption block name the bucket and the key by these, so they stay plain strings.
@@ -70,6 +71,27 @@ resource "aws_iam_account_alias" "audit" {
       error_message = "audit_account_id must be the ID of the ncode-audit account this root created."
     }
   }
+}
+
+# The hosted platform's account, which identity-platform's own roots fill (ADR-1006 decision 4, ADR-1015).
+resource "aws_organizations_account" "identity" {
+  name      = local.identity_account_name
+  email     = var.identity_root_email
+  role_name = local.audit_access_role
+
+  # AWS can't read back the role's name, so a change to it would replace the account.
+  lifecycle {
+    prevent_destroy = true
+    ignore_changes  = [role_name]
+  }
+
+  depends_on = [aws_organizations_organization.this]
+}
+
+resource "aws_iam_account_alias" "identity" {
+  provider = aws.identity
+
+  account_alias = local.identity_account_name
 }
 
 data "aws_iam_policy_document" "state_key" {
@@ -596,7 +618,8 @@ locals {
   # one with the permission set, so the access portal lists it (ADR-1012). An account that joins the organization
   # gets one more entry here.
   member_accounts = {
-    (local.audit_account_name) = aws_organizations_account.audit.id
+    (local.audit_account_name)    = aws_organizations_account.audit.id
+    (local.identity_account_name) = aws_organizations_account.identity.id
   }
 }
 
