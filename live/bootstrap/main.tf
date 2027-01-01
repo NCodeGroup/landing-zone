@@ -741,7 +741,7 @@ locals {
     {
       Sid         = "DenyObjectContentsButTheTrailLogs"
       Effect      = "Deny"
-      Action      = ["s3:GetObject", "s3:GetObjectVersion"]
+      Action      = ["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectVersionForReplication"]
       NotResource = "${local.trail_bucket_arn}/*"
     },
   ]
@@ -1039,7 +1039,7 @@ locals {
       Effect = "Deny"
       Action = [
         "kms:CreateGrant", "kms:PutKeyPolicy", "s3:DeleteBucketPolicy", "s3:PutAccessPointPolicy", "s3:PutBucketAcl",
-        "s3:PutBucketPolicy", "s3:PutObjectAcl", "secretsmanager:DeleteResourcePolicy",
+        "s3:PutBucketPolicy", "s3:PutObjectAcl", "s3:PutObjectVersionAcl", "secretsmanager:DeleteResourcePolicy",
         "secretsmanager:PutResourcePolicy",
       ]
       Resource = "*"

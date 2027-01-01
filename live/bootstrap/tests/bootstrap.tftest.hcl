@@ -918,7 +918,7 @@ run "bastion_guardrails" {
       for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
       s.Effect == "Deny" && toset(s.Action) == toset([
         "kms:CreateGrant", "kms:PutKeyPolicy", "s3:DeleteBucketPolicy", "s3:PutAccessPointPolicy", "s3:PutBucketAcl",
-        "s3:PutBucketPolicy", "s3:PutObjectAcl", "secretsmanager:DeleteResourcePolicy",
+        "s3:PutBucketPolicy", "s3:PutObjectAcl", "s3:PutObjectVersionAcl", "secretsmanager:DeleteResourcePolicy",
         "secretsmanager:PutResourcePolicy",
       ])
       if s.Sid == "DenyChangingSecretKeyAndBucketPolicies"
@@ -981,7 +981,7 @@ run "bastion_secrets" {
   assert {
     condition = one([
       for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
-      s.Effect == "Deny" && toset(s.Action) == toset(["s3:GetObject", "s3:GetObjectVersion"])
+      s.Effect == "Deny" && toset(s.Action) == toset(["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectVersionForReplication"])
       && s.NotResource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/*"
       if s.Sid == "BastionDenyObjectContentsButTheTrailLogs"
     ])
