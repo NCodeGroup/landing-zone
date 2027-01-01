@@ -825,7 +825,7 @@ run "bastion_identity" {
         ] == [{
           Sid      = "AssumeTheReadRoleOfEachMemberAccount"
           Effect   = "Allow"
-          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
           Resource = "arn:aws:iam::*:role/ncode-bastion-read"
       }],
     ])
@@ -840,7 +840,7 @@ run "bastion_identity" {
         ] == [{
           Sid      = "AssumeTheChangeRoleOfEachWorkloadAccount"
           Effect   = "Allow"
-          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
           Resource = "arn:aws:iam::*:role/ncode-bastion-change"
       }],
     ])
@@ -903,7 +903,7 @@ run "bastion_member_read_roles" {
         Sid       = "TrustTheReadRoleOfTheManagementAccount"
         Effect    = "Allow"
         Principal = { AWS = "arn:aws:iam::111111111111:role/ncode-bastion-read" }
-        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
       }],
       try(jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Condition, null) == null,
     ])
@@ -943,7 +943,7 @@ run "bastion_member_change_roles" {
         Sid       = "TrustTheChangeRoleOfTheManagementAccount"
         Effect    = "Allow"
         Principal = { AWS = "arn:aws:iam::111111111111:role/ncode-bastion-change" }
-        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
       }],
       jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.ChangeRole.Properties.PermissionsBoundary == { Ref = "Boundary" },
     ])

@@ -737,6 +737,9 @@ locals {
 
   read_only_policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 
+  # Roles Anywhere's session tags and source identity pass on to each role the session assumes, so each hop allows both.
+  bastion_assume_actions = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
+
   # Secret and sensitive values stay out of the bastion's reach, but for the organization trail's logs (ADR-1011
   # decision 4). The service control policy ncode-bastion denies them in every member account, and the roles' own
   # policies in ncode-mgmt, which no service control policy bounds.
@@ -775,7 +778,7 @@ locals {
         Sid       = "TrustTheBastionCertificate"
         Effect    = "Allow"
         Principal = { Service = "rolesanywhere.amazonaws.com" }
-        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"]
+        Action    = local.bastion_assume_actions
         Condition = {
           ArnEquals    = { "aws:SourceArn" = aws_rolesanywhere_trust_anchor.bastion.arn }
           StringEquals = { "aws:PrincipalTag/x509Subject/CN" = var.bastion_certificate_cn }
@@ -831,7 +834,7 @@ resource "aws_iam_role_policy" "bastion_read" {
       {
         Sid      = "AssumeTheReadRoleOfEachMemberAccount"
         Effect   = "Allow"
-        Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+        Action   = local.bastion_assume_actions
         Resource = "arn:aws:iam::*:role/${local.bastion_read_role}"
       },
     ], local.bastion_secret_statements)
@@ -856,7 +859,7 @@ resource "aws_iam_role_policy" "bastion_change" {
       {
         Sid      = "AssumeTheChangeRoleOfEachWorkloadAccount"
         Effect   = "Allow"
-        Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+        Action   = local.bastion_assume_actions
         Resource = "arn:aws:iam::*:role/${local.bastion_change_role}"
       },
     ], local.bastion_secret_statements)
@@ -941,7 +944,7 @@ resource "aws_cloudformation_stack_set" "bastion_read" {
                 Sid       = "TrustTheReadRoleOfTheManagementAccount"
                 Effect    = "Allow"
                 Principal = { AWS = "arn:aws:iam::${var.management_account_id}:role/${local.bastion_read_role}" }
-                Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+                Action    = local.bastion_assume_actions
               },
             ]
           }
@@ -1152,7 +1155,7 @@ resource "aws_cloudformation_stack_set" "bastion_change" {
                 Sid       = "TrustTheChangeRoleOfTheManagementAccount"
                 Effect    = "Allow"
                 Principal = { AWS = "arn:aws:iam::${var.management_account_id}:role/${local.bastion_change_role}" }
-                Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+                Action    = local.bastion_assume_actions
               },
             ]
           }
