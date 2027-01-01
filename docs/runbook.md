@@ -772,3 +772,178 @@ move; only the key it applies with changes.
    address.
    - Who: the owner.
    - Check: *API Access* no longer lists the key, and each domain's nameservers and DS records match `local.domains`.
+
+## 9. AWS: `nidentity-platform` Joins the Organization as `ncode-identity`
+
+The platform's AWS account, `nidentity-platform`, which holds the hosted platform's state, backups and secrets, moves
+into NCode Group's organization by AWS Organizations' direct account transfer
+([ADR-1002](decisions/1002-an-aws-organization-of-its-own.md) decision 3) and becomes `ncode-identity`, with the IAM
+account alias of the same name ([ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md) decision 4).
+The organization invites the account and the account accepts, with no standalone step between: accepting moves it out
+of the organization that holds it now, the old organization, and may ask for a one-time code that AWS sends to its
+root email, valid for 15 minutes
+([AWS](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-organizations-direct-account-transfers/), read
+2027-01-01). The account keeps its ID and every resource in it.
+[Identity#751](https://github.com/NCodeGroup/Identity/issues/751) renames the platform's resources inside the account
+and keeps a resource prefix of their own, so the transfer renames the account alone.
+
+Section 1's applies come first, and AWS accepts no transfer into an organization less than seven days old. The four
+service control policies of section 1 bind the account the moment it joins, so steps 1 to 7 ready it for them, and
+the owner reaches it through `OrganizationAccountAccessRole` from `ncode-mgmt` until step 12 assigns the
+administrators to it.
+
+| Placeholder | Meaning |
+| --- | --- |
+| `<platform profile>` | The owner's AWS CLI profile that reaches `nidentity-platform` before the transfer, through the old organization's sign-in |
+| `<platform account ID>` | The 12 digits of the platform account's ID, which the transfer keeps |
+| `<management account ID>` | The 12 digits of `ncode-mgmt`'s account ID |
+| `<platform prefix>` | The prefix of the platform's resources inside the account, such as `nidentity-platform` until Identity#751 renames them |
+
+### Before the Transfer
+
+1. **Pick the time.** Transfer while no run of `identity-platform`'s `deploy` workflow is in progress and none of
+   Identity#751's renames is half applied: before its first rename or after its last. Steps 3 to 6 read the account
+   as it is then.
+   - Who: the owner.
+   - Check: `gh run list --repo NCodeGroup/identity-platform --workflow deploy.yml --status in_progress` prints no run,
+     and every rename of Identity#751 that has started has also been applied.
+2. **The root user's tasks.** `ncode-guardrails` denies the account's root user every action once the account joins,
+   so sign in as the root user now and:
+   - name the account `ncode-identity` on its account page;
+   - set its root email to `<mailbox>+ncode-identity@<domain>`, where the transfer's one-time code then goes
+     ([ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md) gives each account a sub-address of its
+     own);
+   - give the root user a passkey or a hardware security key as its MFA device, and delete any access key it has;
+   - complete the account's sign-up, with its phone verification, and give it NCode Group's payment method and
+     contact information, so it can stand alone, which the rollback needs.
+   - Who: the owner, signed in as the account's root user.
+   - Check: the account page shows the name `ncode-identity` and the sub-address, the root user's security credentials
+     list an MFA device and no access key, and a test message sent to the sub-address arrives.
+3. **The alias and the way in.** In a new PowerShell, set the account's IAM account alias, and give `ncode-mgmt` the
+   role `OrganizationAccountAccessRole`, which the owner reaches the account through until step 12:
+
+   ```powershell
+   $env:AWS_PROFILE = '<platform profile>'
+   aws iam list-account-aliases --query 'AccountAliases' --output text
+   aws iam create-account-alias --account-alias ncode-identity
+   aws iam get-role --role-name OrganizationAccountAccessRole --query 'Role.AssumeRolePolicyDocument'
+   ```
+
+   When `list-account-aliases` prints another alias, delete it first with
+   `aws iam delete-account-alias --account-alias <that alias>`. When `get-role` fails with `NoSuchEntity`, as in an
+   account that was invited into the old organization, create the role, with `<management account ID>` written out in
+   the trust policy:
+
+   ```powershell
+   $trust = Join-Path ([IO.Path]::GetTempPath()) 'ncode-identity-trust.json'
+   @'
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Principal": { "AWS": "arn:aws:iam::<management account ID>:root" },
+         "Action": "sts:AssumeRole"
+       }
+     ]
+   }
+   '@ | Set-Content -LiteralPath $trust
+   aws iam create-role --role-name OrganizationAccountAccessRole --assume-role-policy-document "file://$trust"
+   aws iam attach-role-policy --role-name OrganizationAccountAccessRole --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+   Remove-Item -LiteralPath $trust
+   ```
+
+   When the role exists, add `arn:aws:iam::<management account ID>:root` to the principals of the trust policy
+   `get-role` prints, keep the old organization's, which step 13 removes, save it to the file `$trust` names, as the
+   block above saves its policy, and write it back with
+   `aws iam update-assume-role-policy --role-name OrganizationAccountAccessRole --policy-document "file://$trust"`.
+   Then add the profile the owner reaches the account with:
+
+   ```powershell
+   aws configure set role_arn arn:aws:iam::<platform account ID>:role/OrganizationAccountAccessRole --profile ncode-identity-org-access
+   aws configure set source_profile ncode-mgmt-admin --profile ncode-identity-org-access
+   aws configure set region <aws-region> --profile ncode-identity-org-access
+   ```
+
+   - Who: the owner.
+   - Check: `aws iam list-account-aliases` prints `ncode-identity` alone, and, after `aws sso login` for
+     `ncode-mgmt-admin`, `aws sts get-caller-identity --profile ncode-identity-org-access` prints
+     `<platform account ID>` and an ARN with `OrganizationAccountAccessRole` in it.
+4. **The Regions,** which `ncode-regions` bounds to `<aws-region>` and the Regions in section 1's
+   `additional_regions`. With `<platform profile>`, list each bucket with its Region, then each customer KMS key alias
+   and each SSM parameter in each Region the account has enabled, and read the platform's `AWS_REGION` variable in
+   GitHub:
+
+   ```powershell
+   aws s3api list-buckets --query 'Buckets[].[Name,BucketRegion]' --output text
+   foreach ($region in (aws ec2 describe-regions --query 'Regions[].RegionName' --output text) -split '\s+') {
+     $keys = (aws kms list-aliases --region $region --query 'Aliases[].AliasName' --output text) -split '\s+' |
+       Where-Object { $_ -and $_ -notlike 'alias/aws/*' }
+     $parameters = (aws ssm describe-parameters --region $region --query 'Parameters[].Name' --output text) -split '\s+' |
+       Where-Object { $_ }
+     if ($keys -or $parameters) { "${region}: $(@($keys) + @($parameters) -join ', ')" }
+   }
+   gh variable get AWS_REGION --repo NCodeGroup/identity-platform
+   ```
+
+   - Who: the owner.
+   - Check: every bucket's Region, every Region the loop prints and the variable are `<aws-region>` or in
+     `additional_regions`. One that isn't stops the transfer until its resources move, or until a pull request adds
+     its Region to `additional_regions` and the owner applies it as section 1's step 12 says.
+5. **IAM users, access keys and trust anchors,** which `ncode-guardrails` bounds. Once the account joins, nobody
+   creates an IAM user or an access key there, so no key can be rotated, and only the administrators, signed in
+   through the access portal after step 12, create, change, turn on or off or delete an IAM Roles Anywhere trust
+   anchor. With `<platform profile>`, list what the account has, the trust anchors in each Region of step 4's check:
+
+   ```powershell
+   foreach ($user in (aws iam list-users --query 'Users[].UserName' --output text) -split '\s+' | Where-Object { $_ }) {
+     foreach ($key in (aws iam list-access-keys --user-name $user --query 'AccessKeyMetadata[].AccessKeyId' --output text) -split '\s+' | Where-Object { $_ }) {
+       "${user}: $key last used $(aws iam get-access-key-last-used --access-key-id $key --query 'AccessKeyLastUsed.LastUsedDate' --output text)"
+     }
+     "${user}: IAM user"
+   }
+   aws rolesanywhere list-trust-anchors --region <aws-region> --query 'trustAnchors[].[name,enabled]' --output text
+   ```
+
+   Each access key still in use is replaced before the transfer by a sign-in through IAM Identity Center or by OIDC,
+   and the owner then deletes it and each IAM user nothing uses
+   ([ADR-1006](decisions/1006-aws-accounts-and-service-control-policies.md) decision 5 signs people in through IAM
+   Identity Center and pipelines through OIDC). Each trust anchor the account has, such as the lab host's, which
+   Identity#1351 made by hand, keeps working, and after the transfer only the administrators change it. The platform's
+   module `aws-roles-anywhere-role` makes a trust anchor, and no root under `identity-platform`'s `live/` uses it yet:
+   a root that does is applied by the administrators, since its pipeline's apply role can't make one there.
+   - Who: the owner.
+   - Check: the owner's notes list each IAM user, access key and trust anchor the commands print, and each access key
+     left has no use the platform still needs.
+6. **The platform's pipeline,** whose plan and apply roles no policy may block. Print the actions each role's policy
+   allows, with `<platform profile>`:
+
+   ```powershell
+   foreach ($role in 'plan', 'apply-lab', 'apply-production') {
+     aws iam get-role-policy --role-name "<platform prefix>-$role" --policy-name "<platform prefix>-$role" --query 'PolicyDocument.Statement[].Action' --output text
+   }
+   ```
+
+   The roles' policies, in `identity-platform`'s `live/bootstrap/ci_access.tf`, allow these actions, compared with the
+   four policies in [main.tf](../live/bootstrap/main.tf):
+
+   | Actions | On | The four policies |
+   | --- | --- | --- |
+   | `sts:AssumeRoleWithWebIdentity`, the workflow's way into a role | The role | `ncode-regions` exempts `sts:*`, a global service; no other policy names it |
+   | `s3:ListBucket`, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` | The platform's state bucket, in `<aws-region>` | Allowed in `<aws-region>`; `ncode-trail` denies deleting objects only in the trail's bucket |
+   | `kms:Decrypt`, `kms:Encrypt`, `kms:GenerateDataKey` | The platform's state key and secrets key | `ncode-regions` exempts `kms:*`; `ncode-bastion` denies decrypting only to the bastion's roles |
+   | `ssm:GetParameter`, `ssm:GetParameters`, `ssm:GetParametersByPath` | The platform's parameters, in `<aws-region>` | Allowed in `<aws-region>`; `ncode-bastion` denies them only to the bastion's roles |
+
+   `ncode-guardrails` denies none of them.
+   - Who: the owner.
+   - Check: each action the commands print is in the table. One that isn't is compared with the four policies in the
+     same way, and one they deny stops the transfer until the role's policy or the service control policy changes, in
+     a pull request of its own.
+7. **What the old organization gives the account,** which stops at the transfer: its access portal no longer lists
+   the account, and a role that its stack sets or its bastion use there stops reaching it. The old organization's
+   service control policies must allow the account `organizations:AcceptHandshake` and
+   `organizations:LeaveOrganization`, which accepting needs, and no bucket, key or role policy of the platform may
+   name the old organization with `aws:PrincipalOrgID` or `aws:ResourceOrgID`, which would deny access once it moves.
+   - Who: the owner, in the old organization's management account.
+   - Check: no service control policy on the account in the old organization denies either action, and no policy of
+     the platform's buckets, keys and roles holds `aws:PrincipalOrgID` or `aws:ResourceOrgID`.
