@@ -22,7 +22,8 @@ A step changes in the same pull request as the code or the decision it follows.
   ([ADR-1005](decisions/1005-vendor-sign-in-and-second-owners.md)).
 - Every owner login and every AWS root email is a sub-address of the owner's recovery mailbox, unique to its account
   and never at one of NCode Group's domains ([ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md)).
-  This page names them by placeholder; the owner's password manager holds the real addresses.
+  This page names them by placeholder; the owner's password manager holds the real addresses. A filter in the recovery
+  mailbox keeps mail to each of them out of spam, since a vendor's security notices and account recovery go there.
 - Account IDs, root emails, IP addresses and contacts stay out of this repository, its issues and its pull requests
   ([ADR-1001](decisions/1001-the-landing-zone-is-public.md)).
 
@@ -46,7 +47,8 @@ with a passphrase; then its state moves into the bucket it created and is encryp
 
 1. **The management account.** Sign up at AWS with "Sign up for AWS (advanced)", never the default "Sign up for AWS
    (new)" flow, with the root email `<mailbox>+ncode-mgmt@<domain>`, the account name `ncode-mgmt`, a payment method
-   and the phone verification. Give the root user a passkey or a hardware security key as its MFA device.
+   and the phone verification. Give the root user a passkey or a hardware security key as its MFA device. Set no IAM
+   account alias: step 8 creates it, and fails when it already exists.
    - Who: the owner.
    - Check: signed in as the root user, the console's account page names the account `ncode-mgmt`, and IAM's security
      credentials page lists an MFA device for the root user.
@@ -54,17 +56,42 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    all features. Copy the organization ID, `o-` and its letters and digits, into the password manager.
    - Who: the owner.
    - Check: AWS Organizations shows `ncode-mgmt` as the management account of the organization.
-3. **IAM Identity Center,** which the owner signs in through for every apply. Switch the console to `<aws-region>`
-   first, then enable IAM Identity Center as an organization instance. Under *Settings*, require MFA every time a user
-   signs in, with security keys and built-in authenticators. Create the group `administrators`, a user for the owner
-   with the email `<mailbox>+ncode-sso@<domain>` in that group, and the permission set `AdministratorAccess` from AWS's
-   managed policy with a one-hour session, and assign the group with that permission set to `ncode-mgmt`. Accept the
-   user's invitation, set its password and register a passkey or a hardware security key.
+3. **IAM Identity Center,** which the owner signs in through for every apply. Still signed in as the root user of
+   `ncode-mgmt`:
+   1. Switch the console to `<aws-region>`, since the primary Region can't change later, then enable IAM Identity
+      Center as an organization instance. Choose *Single-Region instance*: a multi-Region one needs a customer managed
+      KMS key, at a charge, and a Region can be added later.
+   2. Under *Settings*, require MFA every time a user signs in, with security keys and built-in authenticators only.
+   3. Under *Groups*, create the group `administrators`.
+   4. Under *Users*, add a user for the owner, the owner's own sign-in from here on in place of the root user. Its
+      email is `<mailbox>+ncode-sso@<domain>`, a new sub-address of the recovery mailbox that needs no mailbox of its
+      own. Choose its username with care, since it can't change later, have AWS email the password instructions, and
+      add the user to `administrators`.
+   5. Under *Permission sets*, create `AdministratorAccess` from AWS's managed policy of that name, with a one-hour
+      session.
+   6. Under *AWS accounts*, assign the group `administrators` to `ncode-mgmt` with that permission set.
+   7. Open the invitation in the recovery mailbox, set the user's password and register a passkey or a hardware
+      security key. Store the username, the email and the access portal's URL in the password manager.
    - Who: the owner.
    - Check: the AWS access portal, signed in as the owner's user, lists `ncode-mgmt` with `AdministratorAccess`.
-4. **The local profile.** Run `aws configure sso` with the access portal's URL and `<aws-region>`, choose `ncode-mgmt`
-   and `AdministratorAccess`, and name the profile `ncode-mgmt-admin`. Then sign out of the root user and keep its
-   credentials offline: it is the break-glass access, used only when IAM Identity Center fails.
+4. **The local profile.** Run `aws configure sso` and answer its prompts:
+
+   | Prompt | Answer |
+   | --- | --- |
+   | SSO session name | `ncode`, never the name of a session that signs in to another portal |
+   | SSO start URL | The access portal's URL, from the password manager |
+   | SSO region | `<aws-region>` |
+   | SSO registration scopes | Enter, for the default `sso:account:access` |
+   | The browser's sign-in | The owner's user of step 3, then allow the access |
+   | Account and role, asked only when there are several | `ncode-mgmt` and `AdministratorAccess` |
+   | Default client Region | `<aws-region>` |
+   | CLI default output format | `json` |
+   | Profile name | `ncode-mgmt-admin` |
+
+   When the browser runs on another machine than the shell, run `aws configure sso --use-device-code` instead. Then
+   sign out of the root user and keep its credentials offline: it is the break-glass access, used only when IAM
+   Identity Center fails.
+
    - Who: the owner.
    - Check: `aws sts get-caller-identity --profile ncode-mgmt-admin` prints the management account's ID and a role ARN
      with `AWSReservedSSO_AdministratorAccess_` in it.
@@ -88,11 +115,30 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    $env:TF_VAR_state_passphrase = Read-Host -MaskInput 'State passphrase'
    ```
 
+   Answer the `Read-Host` prompts:
+
+   | Prompt | Answer |
+   | --- | --- |
+   | Management account ID | The 12 digits of `ncode-mgmt`'s account ID, without dashes |
+   | Region | `<aws-region>` |
+   | Root email of ncode-audit | `<mailbox>+ncode-audit@<domain>`, with exactly that suffix, for the account step 8 creates |
+   | Organization ID | The ID of step 2, `o-` and its letters and digits |
+   | State passphrase | The passphrase of step 5 |
+
    - Who: the owner.
    - Check: `aws sts get-caller-identity` prints the management account's ID.
-7. **The override file.** Create `bootstrap_override.tf` in `live/bootstrap`, with the full path of `<state folder>` in
-   place of the placeholder. It keeps the state on the owner's machine and makes the passphrase method primary until
-   the state moves; `.gitignore` keeps every `*_override.tf` out of Git:
+7. **The override file.** Make the state folder, any folder of the owner's own outside every Git clone and every synced
+   folder, such as the one this command makes, and print its full path:
+
+   ```powershell
+   (New-Item -ItemType Directory -Force "$HOME/.local/state/ncode-landing-zone").FullName
+   ```
+
+   Then create `bootstrap_override.tf` in `live/bootstrap` with that path in place of `<state folder>`, such as
+   `/home/jane/.local/state/ncode-landing-zone/bootstrap.tfstate`: written out in full, since OpenTofu expands neither
+   `~` nor `$HOME` there, and with forward slashes on Windows too. The first apply creates `bootstrap.tfstate` itself.
+   The override keeps the state on the owner's machine and makes the passphrase method primary until the state moves;
+   `.gitignore` keeps every `*_override.tf` out of Git:
 
    ```hcl
    terraform {
@@ -126,9 +172,9 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    ```
 
    - Who: the owner.
-   - Check: the plan imports the organization with no change and adds the account and the alias, and changes or
-     destroys nothing; after the apply, AWS Organizations lists `ncode-audit` as active, and its welcome mail reaches
-     `<mailbox>+ncode-audit@<domain>`.
+   - Check: the plan imports the organization, at most turning its service control policies on, adds the account and
+     the alias, and changes or destroys nothing else; after the apply, AWS Organizations lists `ncode-audit` as active,
+     and a test message sent to `<mailbox>+ncode-audit@<domain>` arrives. AWS sends the account no invitation.
 9. **The rest of the root.** Plan and apply without a target:
 
    ```powershell

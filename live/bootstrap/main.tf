@@ -31,6 +31,9 @@ resource "aws_organizations_organization" "this" {
   # IAM Identity Center, which the owner enables by hand before the first apply.
   aws_service_access_principals = ["sso.amazonaws.com"]
 
+  # ADR-1006 decision 5 bounds every member account with service control policies.
+  enabled_policy_types = ["SERVICE_CONTROL_POLICY"]
+
   lifecycle {
     prevent_destroy = true
   }
