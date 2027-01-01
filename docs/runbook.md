@@ -406,8 +406,10 @@ NCode Group's domains move from the personal Porkbun account that holds them int
 ([ADR-1004](decisions/1004-vendor-accounts-are-ncode-groups-own.md)). Porkbun pushes a domain into another Porkbun
 account at no charge, and the receiving account accepts it within 72 hours
 ([Porkbun](https://kb.porkbun.com/article/72-how-to-push-a-domain-into-another-account), read 2026-12-31). A push
-changes the account that holds the registration, not the domain's nameservers, so DNS and mail keep answering
-throughout.
+changes the account that holds the registration, not the domain's nameservers, so DNS and mail keep answering for a
+domain whose zone another host serves. Porkbun's article doesn't say what becomes of the records of a zone Porkbun
+itself hosts, those of `ncodeid.com`, `ncodeid.net`, `ncodeidentity.com` and `ncodeidentity.net`, so steps 5 and 7
+record them and compare them after the push.
 
 | Domains | Where they go |
 | --- | --- |
@@ -437,11 +439,13 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
 ### Move the Domains
 
 5. **Record each domain as it is,** before the push: its nameservers, its DS records, its expiry date and whether
-   auto-renew, the registrar lock and WHOIS privacy are on. Keep the notes in the password manager, never in this
-   repository.
+   auto-renew, the registrar lock and WHOIS privacy are on. For a domain whose nameservers are Porkbun's, also record
+   its DNS records and its URL and email forwards from its *DNS* page. Keep the notes in the password manager, never
+   in this repository.
    - Who: the owner.
    - Check: `nslookup -type=NS <domain> 1.1.1.1` and `nslookup -type=DS <domain> 1.1.1.1` print what the
-     notes hold, for each domain in the table.
+     notes hold, for each domain in the table, and the notes of a domain whose nameservers are Porkbun's hold as many
+     records as its *DNS* page lists and each forward.
 6. **Push the first domain.** Start with `ncodegroup.net`, the one with the least traffic: in the personal account's
    *Domain Management*, open its *Details*, choose *Push Domain* under *Account Transfer*, enter the new account's
    username and submit.
@@ -450,11 +454,13 @@ A domain of NCode Group's that this table doesn't name gets a row here, in a pul
 7. **Accept the push** with the email's *ACCEPT TRANSFER* link, within 72 hours, signed in to the new account.
    - Who: the owner, in the new account.
    - Check: the domain is listed in the new account and no longer in the personal one, and the two `nslookup` commands
-     of step 5 print what its notes hold.
+     of step 5 print what its notes hold; for a domain whose nameservers are Porkbun's, its *DNS* page in the new
+     account lists each record and forward step 5's notes hold.
 8. **Push and accept the other seven domains,** one after another, as steps 6 and 7 do, once the first has moved and
    checks out.
    - Who: the owner.
-   - Check: the new account lists the eight domains, and each one's nameservers and DS records match step 5's notes.
+   - Check: the new account lists the eight domains, and each one's nameservers and DS records match step 5's notes,
+     and each domain whose nameservers are Porkbun's lists the records and forwards they hold.
 9. **Bring each domain's settings back** to what step 5 recorded, then set the registrant contact to NCode Group's:
    auto-renew on, the registrar lock on and WHOIS privacy on.
    - Who: the owner, in the new account.
