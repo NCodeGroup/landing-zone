@@ -80,5 +80,6 @@ records are indexed in [project-template/](project-template/README.md).
 | [1006](./1006-aws-accounts-and-service-control-policies.md) | NCode Group's AWS organization has a management, an audit and a platform account, bounded by service control policies | Accepted (amended by 1010) |
 | [1007](./1007-budget-alerts-at-every-billing-vendor.md) | Every vendor that can bill NCode Group has a budget alert, sent to the owner's recovery mailbox | Accepted |
 | [1008](./1008-split-with-identity-platform.md) | The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own | Accepted |
-| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted |
+| [1009](./1009-owner-applies-roots-with-short-lived-credentials.md) | The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted | Accepted (amended by 1011) |
 | [1010](./1010-trail-bucket-policy-exempts-the-apply-role.md) | The trail bucket's service control policy exempts the role the landing zone applies through | Accepted (amends 1006) |
+| [1011](./1011-the-bastion-reads-without-a-sign-in.md) | The owner's bastion reads every AWS account without a sign-in, and changes workload accounts only within guardrails | Accepted (amends 1009) |
