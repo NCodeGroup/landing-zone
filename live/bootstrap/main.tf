@@ -938,3 +938,181 @@ resource "aws_cloudformation_stack_set_instance" "bastion_read" {
     organizational_unit_ids = [aws_organizations_organization.this.roots[0].id]
   }
 }
+
+# The guardrails of the change role and of every role it creates: the permissions boundary each of them carries
+# (ADR-1011 decision 5).
+locals {
+  bastion_guardrail_statements = [
+    {
+      Sid      = "AllowWithinTheGuardrails"
+      Effect   = "Allow"
+      Action   = "*"
+      Resource = "*"
+    },
+    {
+      Sid    = "DenyTheOrganizationIdentityCenterBillingAndBudgets"
+      Effect = "Deny"
+      Action = [
+        "account:*", "aws-portal:*", "billing:*", "budgets:*", "ce:*", "cur:*", "identitystore:*", "invoicing:*",
+        "organizations:*", "payments:*", "sso-directory:*", "sso:*", "tax:*",
+      ]
+      Resource = "*"
+    },
+    {
+      Sid      = "DenyRolesAnywhere"
+      Effect   = "Deny"
+      Action   = "rolesanywhere:*"
+      Resource = "*"
+    },
+    {
+      Sid    = "DenyChangesToTheBastionRolesAndGuardrails"
+      Effect = "Deny"
+      Action = ["cloudformation:*", "iam:*"]
+      Resource = [
+        "arn:aws:cloudformation:*:*:stack/StackSet-${local.bastion_name}-*",
+        "arn:aws:iam::*:policy/${local.bastion_boundary}",
+        "arn:aws:iam::*:role/${local.bastion_change_role}",
+        "arn:aws:iam::*:role/${local.bastion_read_role}",
+      ]
+    },
+    {
+      Sid      = "DenyIamUsersAndAccessKeys"
+      Effect   = "Deny"
+      Action   = ["iam:CreateAccessKey", "iam:CreateUser"]
+      Resource = "*"
+    },
+    {
+      Sid      = "DenyRolesWithoutTheBoundary"
+      Effect   = "Deny"
+      Action   = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
+      Resource = "*"
+      Condition = {
+        StringNotLike = { "iam:PermissionsBoundary" = "arn:aws:iam::*:policy/${local.bastion_boundary}" }
+      }
+    },
+    {
+      Sid      = "DenyRemovingTheBoundary"
+      Effect   = "Deny"
+      Action   = "iam:DeleteRolePermissionsBoundary"
+      Resource = "*"
+    },
+    {
+      Sid    = "DenyRoleChangesOutsideTheBastionPath"
+      Effect = "Deny"
+      Action = [
+        "iam:AttachRolePolicy", "iam:CreateRole", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy",
+        "iam:PassRole", "iam:PutRolePermissionsBoundary", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole",
+        "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription",
+      ]
+      NotResource = "arn:aws:iam::*:role${local.bastion_role_path}*"
+    },
+    {
+      Sid         = "DenyAssumingRolesOutsideTheBastionPath"
+      Effect      = "Deny"
+      Action      = "sts:AssumeRole"
+      NotResource = "arn:aws:iam::*:role${local.bastion_role_path}*"
+    },
+    {
+      Sid    = "DenyChangingSecretKeyAndBucketPolicies"
+      Effect = "Deny"
+      Action = [
+        "kms:CreateGrant", "kms:PutKeyPolicy", "s3:DeleteBucketPolicy", "s3:PutAccessPointPolicy", "s3:PutBucketAcl",
+        "s3:PutBucketPolicy", "s3:PutObjectAcl", "secretsmanager:DeleteResourcePolicy",
+        "secretsmanager:PutResourcePolicy",
+      ]
+      Resource = "*"
+    },
+    {
+      Sid    = "DenyTheLandingZoneStateAndTrail"
+      Effect = "Deny"
+      Action = ["cloudtrail:*", "kms:*", "s3:*"]
+      Resource = [
+        aws_kms_key.state.arn,
+        aws_kms_key.trail.arn,
+        aws_s3_bucket.state.arn,
+        "${aws_s3_bucket.state.arn}/*",
+        local.trail_arn,
+        local.trail_bucket_arn,
+        "${local.trail_bucket_arn}/*",
+      ]
+    },
+  ]
+}
+
+# The change role and its boundary in each workload account: every member account but ncode-audit, where the
+# template's condition leaves both out.
+resource "aws_cloudformation_stack_set" "bastion_change" {
+  name             = local.bastion_change_role
+  description      = "The bastion's change role and its boundary, in every member account but ncode-audit"
+  permission_model = "SERVICE_MANAGED"
+  capabilities     = ["CAPABILITY_NAMED_IAM"]
+
+  auto_deployment {
+    enabled                          = true
+    retain_stacks_on_account_removal = false
+  }
+
+  template_body = jsonencode({
+    AWSTemplateFormatVersion = "2010-09-09"
+    Description              = "The bastion's change role and its permissions boundary"
+    Conditions = {
+      IsAWorkloadAccount = { "Fn::Not" = [{ "Fn::Equals" = [{ Ref = "AWS::AccountId" }, aws_organizations_account.audit.id] }] }
+    }
+    Resources = {
+      # A stack needs a resource, also in ncode-audit, where the condition leaves out the others.
+      Placeholder = {
+        Type = "AWS::CloudFormation::WaitConditionHandle"
+      }
+      Boundary = {
+        Type      = "AWS::IAM::ManagedPolicy"
+        Condition = "IsAWorkloadAccount"
+        Properties = {
+          ManagedPolicyName = local.bastion_boundary
+          Description       = "The guardrails of the bastion's change role and of every role it creates"
+          PolicyDocument = {
+            Version   = "2012-10-17"
+            Statement = local.bastion_guardrail_statements
+          }
+        }
+      }
+      ChangeRole = {
+        Type      = "AWS::IAM::Role"
+        Condition = "IsAWorkloadAccount"
+        Properties = {
+          RoleName           = local.bastion_change_role
+          Description        = "The bastion's access to change infrastructure, from the role of the same name in ncode-mgmt"
+          MaxSessionDuration = 3600
+          AssumeRolePolicyDocument = {
+            Version = "2012-10-17"
+            Statement = [
+              {
+                Sid       = "TrustTheChangeRoleOfTheManagementAccount"
+                Effect    = "Allow"
+                Principal = { AWS = "arn:aws:iam::${var.management_account_id}:role/${local.bastion_change_role}" }
+                Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+              },
+            ]
+          }
+          ManagedPolicyArns   = ["arn:aws:iam::aws:policy/AdministratorAccess"]
+          PermissionsBoundary = { Ref = "Boundary" }
+        }
+      }
+    }
+  })
+
+  # AWS sets no administration role for a service-managed stack set, and the provider would plan one each time.
+  lifecycle {
+    ignore_changes = [administration_role_arn]
+  }
+
+  depends_on = [aws_iam_role.bastion_change]
+}
+
+resource "aws_cloudformation_stack_set_instance" "bastion_change" {
+  stack_set_name            = aws_cloudformation_stack_set.bastion_change.name
+  stack_set_instance_region = var.aws_region
+
+  deployment_targets {
+    organizational_unit_ids = [aws_organizations_organization.this.roots[0].id]
+  }
+}
