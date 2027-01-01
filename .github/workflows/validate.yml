@@ -115,15 +115,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # build/Install-Trivy.ps1 downloads the release .trivy-version pins without a token: aquasecurity's IP allow
-      # list refuses the job's token from a GitHub-hosted runner, and its public release assets need none. It checks
-      # the archive against the release's checksums file, as it does on a development machine, once its tests pass.
+      # The installer's tests use no network; a failure here stops the job before it downloads anything.
       - name: Test the Trivy installer
         shell: pwsh
         run: |
           ./build/tests/install-trivy.tests.ps1
           exit $LASTEXITCODE
 
+      # build/Install-Trivy.ps1 downloads the release .trivy-version pins without a token: aquasecurity's IP allow
+      # list refuses the job's token from a GitHub-hosted runner, and its public release assets need none. It checks
+      # the archive against the release's checksums file, as it does on a development machine.
       - name: Install Trivy
         shell: pwsh
         run: |

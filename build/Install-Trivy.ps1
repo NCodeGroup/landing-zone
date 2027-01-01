@@ -10,7 +10,7 @@
     Downloads the release's archive for this machine's platform and the release's checksums file from Trivy's GitHub
     release, without a token, checks the archive's SHA-256 against its line of the checksums file, and extracts the
     `trivy` binary into -Destination, as the `validate` workflow's `Install Trivy` step does. The default destination is
-    `trivy/<version>` in the user's local application data folder, such as `~/.local/share/trivy/v0.77.0` on Linux, so
+    `trivy/<version>` in the user's local application data folder, such as `~/.local/share/trivy/<version>` on Linux, so
     every worktree of the repository shares one install.
 
     When -Destination already holds the pinned version, it downloads nothing. It puts nothing on `PATH`: its one output

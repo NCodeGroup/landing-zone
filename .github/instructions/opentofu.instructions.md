@@ -86,7 +86,7 @@ $trivy = ./build/Install-Trivy.ps1
 `build/Install-Trivy.ps1` installs Trivy on a development machine, as the `validate` workflow's `Install Trivy` step
 does with it: it downloads the release `.trivy-version` pins for the machine's platform, checks the archive against the
 release's checksums file, puts `trivy` in `trivy/<version>` under the user's local application data folder, such as
-`~/.local/share/trivy/v0.77.0` on Linux, and prints the binary's path, adding nothing to `PATH`. Once that version is
+`~/.local/share/trivy/<version>` on Linux, and prints the binary's path, adding nothing to `PATH`. Once that version is
 there, it downloads nothing. A plan whose Done-when runs the scan lists `./build/Install-Trivy.ps1` as a setup step
 under Context for the executor, and its Done-when runs the block's last two lines as one command, with
 `if ($LASTEXITCODE) { exit 1 };` after the first and `; exit $LASTEXITCODE` after the second. Where the script fails,
