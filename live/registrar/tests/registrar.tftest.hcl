@@ -19,13 +19,11 @@ run "sets_each_domains_nameservers" {
   }
 
   assert {
-    condition     = porkbun_nameservers.this["ncode.io"].nameservers == tolist(["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"])
-    error_message = "ncode.io must be delegated to the Cloudflare pair of NCode Group's account."
-  }
-
-  assert {
-    condition     = porkbun_nameservers.this["nidentity.io"].nameservers == tolist(["david.ns.cloudflare.com", "savanna.ns.cloudflare.com"])
-    error_message = "nidentity.io must be delegated to the Cloudflare pair that serves its zone."
+    condition = alltrue([
+      for domain in ["ncode.io", "nidentity.io"] :
+      porkbun_nameservers.this[domain].nameservers == tolist(["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"])
+    ])
+    error_message = "ncode.io and nidentity.io must be delegated to the Cloudflare pair of NCode Group's account."
   }
 
   assert {
