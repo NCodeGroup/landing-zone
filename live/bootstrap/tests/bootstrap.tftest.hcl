@@ -99,7 +99,7 @@ variables {
   management_account_id = "111111111111"
   aws_region            = "us-west-2"
   audit_root_email      = "owner+ncode-audit@example.com"
-  budget_alert_email    = "owner+aws-budget@example.com"
+  budget_alert_email    = "owner+ncode-budget@example.com"
 
   # Placeholders: the real certificate and common name come from the environment (ADR-1011).
   bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
@@ -624,7 +624,7 @@ run "organization_budget" {
   assert {
     condition = alltrue([
       for n in aws_budgets_budget.organization.notification :
-      nonsensitive(n.subscriber_email_addresses == toset(["owner+aws-budget@example.com"])) && try(length(n.subscriber_sns_topic_arns), 0) == 0
+      nonsensitive(n.subscriber_email_addresses == toset(["owner+ncode-budget@example.com"])) && try(length(n.subscriber_sns_topic_arns), 0) == 0
     ])
     error_message = "Each alert must go to budget_alert_email alone (ADR-1007 decision 4)."
   }
@@ -644,7 +644,7 @@ run "budget_alert_email_is_off_ncode_groups_domains" {
   command = plan
 
   variables {
-    budget_alert_email = "owner+aws-budget@ncode.io"
+    budget_alert_email = "owner+ncode-budget@ncode.io"
   }
 
   expect_failures = [var.budget_alert_email]

@@ -132,7 +132,7 @@ with a passphrase; then its state moves into the bucket it created and is encryp
    | Region | `<aws-region>` |
    | Root email of ncode-audit | `<mailbox>+ncode-audit@<domain>`, with exactly that suffix, for the account step 8 creates |
    | Organization ID | The ID of step 2, `o-` and its letters and digits |
-   | Budget alert email | `<mailbox>+aws-budget@<domain>`, with exactly that suffix, off NCode Group's domains |
+   | Budget alert email | `<mailbox>+ncode-budget@<domain>`, with exactly that suffix, off NCode Group's domains |
    | Path of the bastion CA certificate | The path of the PEM certificate of the certificate authority that issues the bastion's client certificate, outside every clone |
    | Common name of the bastion certificate | The common name in the subject of the bastion's client certificate |
    | State passphrase | The passphrase of step 5 |
