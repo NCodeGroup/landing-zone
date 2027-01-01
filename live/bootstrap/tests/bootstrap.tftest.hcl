@@ -36,6 +36,26 @@ override_resource {
   }
 }
 
+override_resource {
+  target = aws_organizations_organization.this
+  values = {
+    id = "o-exampleorg1"
+    roots = [{
+      arn          = "arn:aws:organizations::111111111111:root/o-exampleorg1/r-exam"
+      id           = "r-exam"
+      name         = "Root"
+      policy_types = []
+    }]
+  }
+}
+
+override_resource {
+  target = aws_kms_key.trail
+  values = {
+    arn = "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
+  }
+}
+
 variables {
   management_account_id = "111111111111"
   aws_region            = "us-west-2"
@@ -210,4 +230,118 @@ run "audit_account_id_matches_the_account" {
   }
 
   expect_failures = [aws_iam_account_alias.audit]
+}
+
+run "organization_trail" {
+  command = plan
+
+  assert {
+    condition     = contains(aws_organizations_organization.this.aws_service_access_principals, "cloudtrail.amazonaws.com")
+    error_message = "The organization must trust CloudTrail, which an organization trail needs."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_cloudtrail.organization.name == "ncode-organization",
+      aws_cloudtrail.organization.is_organization_trail,
+      aws_cloudtrail.organization.is_multi_region_trail,
+      aws_cloudtrail.organization.include_global_service_events,
+      aws_cloudtrail.organization.enable_log_file_validation,
+    ])
+    error_message = "The trail must be the organization's, in every Region, with global service events and log file validation (ADR-1006 decision 3)."
+  }
+
+  assert {
+    condition = alltrue([
+      one(aws_cloudtrail.organization.event_selector).read_write_type == "All",
+      one(aws_cloudtrail.organization.event_selector).include_management_events,
+      length(one(aws_cloudtrail.organization.event_selector).data_resource) == 0,
+    ])
+    error_message = "The trail must record every management event and no data event (ADR-1006 decision 3)."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.organization.s3_bucket_name == "ncode-audit-cloudtrail-222222222222"
+    error_message = "The trail must deliver to the bucket in ncode-audit."
+  }
+
+  assert {
+    condition     = aws_cloudtrail.organization.kms_key_id == aws_kms_key.trail.arn
+    error_message = "The trail must encrypt its log files with the trail key."
+  }
+
+  assert {
+    condition     = aws_kms_key.trail.enable_key_rotation && aws_kms_alias.trail.name == "alias/ncode-audit-cloudtrail"
+    error_message = "The trail key must rotate and be named alias/ncode-audit-cloudtrail."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_kms_key.trail.policy).Statement :
+      s.Condition.StringEquals["aws:SourceArn"] == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization"
+      if try(s.Principal.Service, "") == "cloudtrail.amazonaws.com"
+    ])
+    error_message = "The trail key must let CloudTrail use it only for the organization trail."
+  }
+}
+
+run "trail_bucket" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.trail.bucket == "ncode-audit-cloudtrail-222222222222" && aws_s3_bucket.trail.force_destroy == false
+    error_message = "The trail bucket must be named for ncode-audit and never be force-destroyed."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_s3_bucket_public_access_block.trail.block_public_acls,
+      aws_s3_bucket_public_access_block.trail.block_public_policy,
+      aws_s3_bucket_public_access_block.trail.ignore_public_acls,
+      aws_s3_bucket_public_access_block.trail.restrict_public_buckets,
+      aws_s3_bucket_ownership_controls.trail.rule[0].object_ownership == "BucketOwnerEnforced",
+      aws_s3_bucket_versioning.trail.versioning_configuration[0].status == "Enabled",
+    ])
+    error_message = "The trail bucket must block public access, disable ACLs and keep every version."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_server_side_encryption_configuration.trail.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == aws_kms_key.trail.arn
+    error_message = "The trail bucket must encrypt its objects with the trail key."
+  }
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement :
+      s.Principal == { Service = "cloudtrail.amazonaws.com" } && s.Condition.StringEquals["aws:SourceArn"] == "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization"
+      if s.Effect == "Allow"
+    ])
+    error_message = "The trail bucket must allow only CloudTrail, and only for the organization trail."
+  }
+
+  assert {
+    condition = toset(one([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement : s.Resource if s.Sid == "AllowCloudTrailToWriteLogs"
+      ])) == toset([
+      "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/AWSLogs/111111111111/*",
+      "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/AWSLogs/o-exampleorg1/*",
+    ])
+    error_message = "CloudTrail must write only under the management account's and the organization's AWSLogs prefixes."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement :
+      s.Effect == "Deny" && s.Action == "s3:PutObject" && s.Condition.StringNotEquals["aws:PrincipalServiceName"] == "cloudtrail.amazonaws.com"
+    ])
+    error_message = "The trail bucket must deny every write not made by CloudTrail."
+  }
+
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_s3_bucket_policy.trail.policy).Statement :
+      s.Effect == "Deny" && s.Action == "s3:*" && try(s.Condition.Bool["aws:SecureTransport"], "") == "false"
+    ])
+    error_message = "The trail bucket must refuse requests made without TLS."
+  }
 }

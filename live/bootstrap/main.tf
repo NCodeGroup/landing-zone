@@ -28,8 +28,9 @@ import {
 resource "aws_organizations_organization" "this" {
   feature_set = "ALL"
 
-  # IAM Identity Center, which the owner enables by hand before the first apply.
-  aws_service_access_principals = ["sso.amazonaws.com"]
+  # CloudTrail, for the organization trail, and IAM Identity Center, which the owner enables by hand before the first
+  # apply.
+  aws_service_access_principals = ["cloudtrail.amazonaws.com", "sso.amazonaws.com"]
 
   # ADR-1006 decision 5 bounds every member account with service control policies.
   enabled_policy_types = ["SERVICE_CONTROL_POLICY"]
@@ -214,4 +215,208 @@ resource "aws_s3_bucket_policy" "state" {
   policy = data.aws_iam_policy_document.state_bucket.json
 
   depends_on = [aws_s3_bucket_public_access_block.state]
+}
+
+# The organization trail and its bucket and key in ncode-audit (ADR-1006 decision 3).
+locals {
+  trail_name       = "${local.organization}-organization"
+  trail_arn        = "arn:aws:cloudtrail:${var.aws_region}:${var.management_account_id}:trail/${local.trail_name}"
+  trail_bucket     = "${local.audit_account_name}-cloudtrail-${aws_organizations_account.audit.id}"
+  trail_bucket_arn = "arn:aws:s3:::${local.trail_bucket}"
+  trail_key_alias  = "alias/${local.audit_account_name}-cloudtrail"
+}
+
+resource "aws_kms_key" "trail" {
+  provider = aws.audit
+
+  description             = "Encrypts the organization trail's log files"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "EnableIamPolicies"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${aws_organizations_account.audit.id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowCloudTrailToEncryptLogs"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "kms:GenerateDataKey*"
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.trail_arn }
+          StringLike   = { "kms:EncryptionContext:aws:cloudtrail:arn" = "arn:aws:cloudtrail:*:${var.management_account_id}:trail/*" }
+        }
+      },
+      {
+        Sid       = "AllowCloudTrailToDescribeTheKey"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "kms:DescribeKey"
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.trail_arn }
+        }
+      },
+    ]
+  })
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_kms_alias" "trail" {
+  provider = aws.audit
+
+  name          = local.trail_key_alias
+  target_key_id = aws_kms_key.trail.key_id
+}
+
+# Access logs would need a bucket of their own, and the trail already records every change to this bucket's settings.
+#trivy:ignore:AWS-0089
+#trivy:ignore:AWS-0163
+resource "aws_s3_bucket" "trail" {
+  provider = aws.audit
+
+  bucket        = local.trail_bucket
+  force_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.trail.arn
+    }
+
+    bucket_key_enabled = true
+  }
+}
+
+# Only CloudTrail writes to the bucket, and only for this trail (ADR-1006 decision 3).
+resource "aws_s3_bucket_policy" "trail" {
+  provider = aws.audit
+
+  bucket = aws_s3_bucket.trail.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowCloudTrailToCheckTheBucketAcl"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = local.trail_bucket_arn
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.trail_arn }
+        }
+      },
+      {
+        Sid       = "AllowCloudTrailToWriteLogs"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource = [
+          "${local.trail_bucket_arn}/AWSLogs/${var.management_account_id}/*",
+          "${local.trail_bucket_arn}/AWSLogs/${aws_organizations_organization.this.id}/*",
+        ]
+        Condition = {
+          StringEquals = {
+            "aws:SourceArn" = local.trail_arn
+            "s3:x-amz-acl"  = "bucket-owner-full-control"
+          }
+        }
+      },
+      {
+        Sid       = "DenyWritesNotByCloudTrail"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:PutObject"
+        Resource  = "${local.trail_bucket_arn}/*"
+        Condition = {
+          StringNotEquals = { "aws:PrincipalServiceName" = "cloudtrail.amazonaws.com" }
+        }
+      },
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [local.trail_bucket_arn, "${local.trail_bucket_arn}/*"]
+        Condition = {
+          Bool = { "aws:SecureTransport" = "false" }
+        }
+      },
+    ]
+  })
+
+  depends_on = [aws_s3_bucket_public_access_block.trail]
+}
+
+# Sending the trail to CloudWatch Logs too would cost a log group's ingestion for alerts nobody watches yet.
+#trivy:ignore:AWS-0162
+resource "aws_cloudtrail" "organization" {
+  name                          = local.trail_name
+  s3_bucket_name                = aws_s3_bucket.trail.bucket
+  kms_key_id                    = aws_kms_key.trail.arn
+  is_organization_trail         = true
+  is_multi_region_trail         = true
+  include_global_service_events = true
+  enable_log_file_validation    = true
+
+  event_selector {
+    read_write_type           = "All"
+    include_management_events = true
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [aws_s3_bucket_policy.trail, aws_organizations_organization.this]
 }
