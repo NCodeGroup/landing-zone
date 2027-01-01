@@ -56,5 +56,4 @@ Center role never match there.
 - [#28](https://github.com/NCodeGroup/landing-zone/issues/28).
 - [ADR-1010](1010-trail-bucket-policy-exempts-the-apply-role.md): The trail bucket's service control policy exempts
   the role the landing zone applies through, kept as it is.
-
 - [main.tf](../../live/bootstrap/main.tf): `member_accounts` and the `administrators_member` assignments.
