@@ -1,6 +1,6 @@
 # 1008. The landing zone takes the organization-level resources of identity-platform's bootstrap, and the platform keeps its own
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1013)
 - **Date:** 2026-12-31
 - **Deciders:** NCode Group
 
