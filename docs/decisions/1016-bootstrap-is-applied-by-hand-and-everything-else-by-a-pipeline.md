@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
-- **Amends:** 1009 and 1011
+- **Amends:** 1001, 1009 and 1011
 
 ## Context
 
@@ -26,18 +26,27 @@ hosted services all follow one strategy.
    has signed in for it, and has seen what its plan changes. This amends ADR-1009 decision 1 and ADR-1011 decision 7.
 3. **The registrar stays bootstrap:** whoever sets a domain's nameservers controls its DNS and its mail, and Porkbun's
    key doesn't expire ([ADR-1013](1013-the-registrar-root-applies-with-a-porkbun-api-key.md)).
-4. **A pipeline** applies a root from `main` alone, in a GitHub environment that only `main` can use and whose runs wait
-   for the owner's approval. A pull request's run gets no credential. An agent never approves a run, whoever's login it
-   uses.
+4. **A pipeline** works from `main` alone, in two jobs. A pull request's run gets no credential.
+   - **Plan** runs with an identity that only reads, and keeps its plan file as the run's artifact.
+   - **Apply** never starts by itself. It waits in a GitHub environment that only `main` can use until the owner has
+     reviewed that plan and approves the run. It applies that plan file and never makes a plan of its own.
+
+   A bot may review the plan too, but its review never stands in for the owner's. An agent never approves a run,
+   whoever's login it uses.
 5. **Its credentials** are short-lived and come from the run's OIDC token wherever the vendor accepts one, and the
    vendor trusts that environment alone. Where a vendor accepts only a token, a bootstrap root makes it with an expiry
-   date and the least permissions, and keeps it in AWS, where only that root's pipeline role reads it. No credential is
-   a GitHub secret when either way works.
-6. **Each root has an identity of its own,** which reaches that root's state and that root's resources. None can change
-   its own permissions or another identity's.
-7. **What a run shows:** the address of each resource it would change and the action, never a value, since the log is
-   public ([ADR-1001](1001-the-landing-zone-is-public.md)). The owner reads the full plan outside GitHub before
-   approving. The apply stops when its own plan lists anything the approved list doesn't.
+   date and the least permissions, and keeps it in AWS, where only that root's pipeline identities read it. No
+   credential is a GitHub secret when either way works.
+6. **Each root has identities of its own,** one that plans and one that applies, which reach that root's state and that
+   root's resources. None can change its own permissions or another identity's.
+7. **The plan file** is encrypted with the audit account's KMS key before it is uploaded, since anyone can download a
+   public repository's artifacts, and it is kept for one day. This amends
+   [ADR-1001](1001-the-landing-zone-is-public.md), which allows no upload. The run's public log shows only the address
+   of each resource the plan would change and the action, never a value, and it marks each deletion and replacement.
+   The owner reads the whole plan from that same file, outside GitHub. A plan that expired, or that OpenTofu refuses
+   because the state has changed since, is made and reviewed again.
+8. **Bootstrap follows the same order:** the plan is saved to a file, the owner reviews it, and the apply uses that
+   file.
 
 ## Options considered
 
@@ -47,6 +56,8 @@ hosted services all follow one strategy.
   exceptions. Rejected.
 - **A pipeline for bootstrap too.** A compromised workflow or a mistaken merge could then change who has access to every
   account. Rejected.
+- **An apply that makes its own plan.** No plan file is kept, but what it applies can differ from what the owner
+  reviewed. Rejected.
 - **Chosen:** bootstrap by hand, and a pipeline of its own for every other root.
 
 ## Consequences
@@ -55,7 +66,9 @@ hosted services all follow one strategy.
 - The owner's approval is the safeguard, since agents can merge a clean pull request. GitHub can't tell an agent that
   uses the owner's login from the owner, so decision 4's rule for agents is a rule and not a technical block.
 - A compromised pipeline reaches one root's resources, and not the accounts' access.
-- Each pipeline needs bootstrap work first: its environment, its identity and its role for the state.
+- OpenTofu refuses a plan file when the state has changed since, but it doesn't notice a change made by hand at the
+  vendor. The one-day limit keeps that gap short.
+- Each pipeline needs bootstrap work first: its environment, its two identities and their access to the state.
 
 ## References
 

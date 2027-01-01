@@ -72,7 +72,7 @@ records are indexed in [project-template/](project-template/README.md).
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [1000](./1000-the-landing-zone-covers-every-vendor.md) | The landing zone is NCode Group's account layer at every vendor, as code where the vendor's API allows | Accepted |
-| [1001](./1001-the-landing-zone-is-public.md) | The landing zone's code, decisions and issues live in the public NCodeGroup/landing-zone repository | Accepted |
+| [1001](./1001-the-landing-zone-is-public.md) | The landing zone's code, decisions and issues live in the public NCodeGroup/landing-zone repository | Accepted (amended by 1016) |
 | [1002](./1002-an-aws-organization-of-its-own.md) | NCode Group has an AWS organization of its own, whose management account runs no workload | Accepted (amended by 1015) |
 | [1003](./1003-owner-logins-use-recovery-sub-addresses.md) | Each owner account signs in with a unique sub-address of the owner's recovery mailbox | Accepted |
 | [1004](./1004-vendor-accounts-are-ncode-groups-own.md) | NCode Group's vendor accounts are its own, never shared with its operator's personal use | Accepted |
@@ -87,4 +87,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1013](./1013-the-registrar-root-applies-with-a-porkbun-api-key.md) | The owner applies the registrar root with a Porkbun API key limited to the domains permission | Accepted (amends 1008 and 1009) |
 | [1014](./1014-the-bastion-reads-cloudflare-with-one-token-and-changes-it-with-another.md) | The owner's bastion reads NCode Group's Cloudflare account with one token, and changes its zones with another | Accepted (amends 1009 and 1011) |
 | [1015](./1015-the-platform-gets-a-new-aws-account.md) | The platform gets a new AWS account that the landing zone creates, and its old account is closed | Accepted (amends 1002 and 1006) |
-| [1016](./1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) | Bootstrap is applied by hand, and everything after it by GitHub Actions | Accepted (amends 1009 and 1011) |
+| [1016](./1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) | Bootstrap is applied by hand, and everything after it by GitHub Actions | Accepted (amends 1001, 1009 and 1011) |

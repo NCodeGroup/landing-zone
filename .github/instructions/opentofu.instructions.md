@@ -17,7 +17,9 @@ sets for public infrastructure code. Where a rule here has no example in this re
 - Untrusted code never runs with credentials: no workflow gives a secret or a cloud role to a fork's pull request, and
   none uses `pull_request_target` to check out a pull request's code. The `validate` workflow holds no credential and
   never plans against a backend.
-- A plan is never posted to a pull request, uploaded as an artifact or printed to a public log.
+- A plan is never posted to a pull request or printed to a public log, and it is uploaded as an artifact only encrypted,
+  by a root's pipeline, for its apply to use
+  ([ADR-1016](../../docs/decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) decision 7).
 - Operator-specific values, such as an administrator's IP addresses, contacts, account IDs and root emails, stay out of
   the code and its text: a root reads them from the environment or a secret store when it runs.
 

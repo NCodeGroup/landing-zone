@@ -1,6 +1,6 @@
 # 1001. The landing zone's code, decisions and issues live in the public NCodeGroup/landing-zone repository
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1016)
 - **Date:** 2026-12-31
 - **Deciders:** NCode Group
 
