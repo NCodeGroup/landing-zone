@@ -49,18 +49,8 @@ run "sets_each_ds_record" {
   command = plan
 
   assert {
-    condition     = sort(keys(porkbun_dnssec_record.this)) == tolist(["ncode.io:2371", "nidentity.io:2371"])
-    error_message = "The root must manage one DS record each for ncode.io and nidentity.io, and none for another domain."
-  }
-
-  assert {
-    condition = porkbun_dnssec_record.this["ncode.io:2371"].domain == "ncode.io" && porkbun_dnssec_record.this["ncode.io:2371"].ds_data == {
-      key_tag     = "2371"
-      algorithm   = 13
-      digest_type = 2
-      digest      = "E82C2905DDA78FD1764500F399C209F8501CF71732A443701B89D1D9712AB4A3"
-    }
-    error_message = "ncode.io's DS record must be key tag 2371, algorithm 13, digest type 2, with its SHA-256 digest."
+    condition     = sort(keys(porkbun_dnssec_record.this)) == tolist(["nidentity.io:2371"])
+    error_message = "The root must manage one DS record for nidentity.io, and none for another domain, ncode.io included while its zone moves."
   }
 
   assert {

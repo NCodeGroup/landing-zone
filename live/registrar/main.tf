@@ -11,9 +11,8 @@ locals {
   domains = {
     "ncode.io" = {
       nameservers = ["david.ns.cloudflare.com", "savanna.ns.cloudflare.com"]
-      ds_records = {
-        "2371" = { algorithm = 13, digest_type = 2, digest = "E82C2905DDA78FD1764500F399C209F8501CF71732A443701B89D1D9712AB4A3" }
-      }
+      # None while the zone moves between Cloudflare accounts: the runbook's section 3, steps 5 to 10
+      ds_records = {}
     }
     "nidentity.io" = {
       nameservers = ["david.ns.cloudflare.com", "savanna.ns.cloudflare.com"]
