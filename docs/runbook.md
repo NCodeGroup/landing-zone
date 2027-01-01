@@ -486,7 +486,9 @@ account's pair: DNSSEC comes off first, the DNS records are exported and importe
 the old account marks its zone *Moved Away*, then *Deleted* seven days later
 ([Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/move-domain/), read 2026-12-31). Both
 accounts answer with the same records while the nameservers change, so the move interrupts neither zone's DNS; only
-DNSSEC is off, for a few hours. Every other zone of the personal account stays there.
+DNSSEC is off, for a few hours. Mail is interrupted: Cloudflare turns Email Routing on only in an active zone (seen
+2027-01-01), so a zone that uses it forwards no mail from step 8's switch until step 9 turns it on. Every other zone of
+the personal account stays there.
 
 These reach the personal account and follow the zones:
 
@@ -542,25 +544,33 @@ new account in a change of its own.
 ### Move Each Zone
 
 6. **Add `ncode.io` to the new account** on the Free plan, and import step 4's file for it instead of the records
-   Cloudflare finds by scanning. Copy the zone's settings, rules and Email Routing that step 3 listed.
+   Cloudflare finds by scanning. Copy the zone's settings and rules that step 3 listed, but not its Email Routing, which
+   step 9 turns on.
    - Who: the owner.
-   - Check: the new zone's records match step 4's file, record for record, and it is *Pending*.
+   - Check: the new zone's records match step 4's file, record for record but for Email Routing's own, and it is
+     *Pending*.
 7. **Add `nidentity.io` to the new account** once `ncode.io` is active there, since Cloudflare refuses a new account a
    second pending zone (error 1118, seen 2027-01-01), through the platform's repository: its owner applies the change that
-   points its roots' `cloudflare_account_id` at the new account, which creates the zone, its records, its Email
-   Routing and its CI tokens there.
+   points its roots' `cloudflare_account_id` at the new account, which creates the zone, its records and its CI tokens
+   there. The platform's first `deploy` run on that change adds the mailbox Email Routing forwards to and then fails,
+   since the mailbox isn't verified and the zone isn't active: open the link Cloudflare sends to the mailbox before
+   step 8.
    - Who: the owner, through the platform repository's own change.
-   - Check: the new zone is *Pending* and its records match step 4's file for `nidentity.io`.
+   - Check: the new zone is *Pending*, its records match step 4's file for `nidentity.io` but for Email Routing's own,
+     and the new account's Email Routing lists the mailbox as verified.
 8. **Point the nameservers at the new account,** one zone at a time, `ncode.io` first: replace the zone's nameservers
    in `local.domains` in `live/registrar/main.tf` with the pair the new account assigns it, in a pull request, apply it
    once it merges, as section 8's step 6 says, then choose *Re-check now* on the zone's *Overview*.
    - Who: the owner.
    - Check: `nslookup -type=NS <zone> 1.1.1.1` prints the new pair, and the zone reads *Active* in the new account and
      *Moved Away* in the personal one.
-9. **Check the certificates.** Cloudflare issues a zone's edge certificates again in the new account once the zone is
-   active.
+9. **Turn mail on and check the certificates,** as soon as the zone is active. For `nidentity.io`, re-run all jobs of the
+   platform's failed `deploy` run, which turns Email Routing on and adds its records and rules; for another zone that
+   uses Email Routing, turn it on in the zone's *Email Routing* and add the rules step 3 listed. Cloudflare issues the
+   zone's edge certificates again by itself.
    - Who: the owner.
-   - Check: each host of the zone that served HTTPS before the move answers with a valid certificate, such as
+   - Check: a message from a mailbox other than the forwarding one, to an address the zone forwards, arrives; and each
+     host of the zone that served HTTPS before the move answers with a valid certificate, such as
      `Invoke-WebRequest https://<host> -Method Head` without an error.
 10. **Turn DNSSEC on** in each zone of the new account, and add the DS record it shows to the zone's `ds_records` in
     `local.domains` in `live/registrar/main.tf`, in a pull request, and apply it once it merges, as section 8's step 6
@@ -897,8 +907,9 @@ Steps 1 and 2 create it in an organization whose first applies are done.
    `<old account ID>`, and read the old account's backup bucket.
    - Who: the owner.
    - Check: only past changelog entries and decision records name it, and the bucket holds no object.
-7. **Close it** from the old organization's management account. A closed account can be reopened through AWS's support for
-   90 days, and is deleted after that:
+7. **Close it** from the old organization's management account. When code manages that organization, first take the
+   account out of it with a `removed` block whose lifecycle sets `destroy = false`, so its next plan doesn't meet a closed
+   account. A closed account can be reopened through AWS's support for 90 days, and is deleted after that:
 
    ```powershell
    aws organizations close-account --account-id <old account ID> --profile <old management profile>
@@ -906,7 +917,7 @@ Steps 1 and 2 create it in an organization whose first applies are done.
 
    - Who: the owner.
    - Check: `aws organizations describe-account --account-id <old account ID> --profile <old management profile> --query 'Account.State'`
-     prints `PENDING_CLOSURE` or `SUSPENDED`.
+     prints `PENDING_CLOSURE` or `CLOSED`.
 
 ### Rollback
 
