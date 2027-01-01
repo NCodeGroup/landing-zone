@@ -6,8 +6,8 @@ terraform {
       source = "marcfrederick/porkbun"
       # Before 1.4.0, destroying porkbun_nameservers empties the domain's nameservers, which takes the domain offline.
       # Cooldown exception, ADR-0009 decision 3 in docs/decisions/project-template/: 1.4.0, published
-      # 2026-12-29T23:07Z, is adopted before it is three days old, as the owner authorized on 2027-01-01 in #34. Remove
-      # this exception comment once 1.4.0 is three days old, after 2027-01-01T23:07Z.
+      # 2026-12-29T23:07Z, is adopted before it is three days old, as the owner authorized on 2027-01-01. Remove this
+      # exception comment once 1.4.0 is three days old, after 2027-01-01T23:07Z.
       version = "~> 1.4"
     }
   }
