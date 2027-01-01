@@ -68,13 +68,16 @@ jobs:
       # Identity ADR-1132 encrypts state and plans client-side: each root's encryption block sets enforced = true in
       # both its state and its plan block, so OpenTofu refuses to write either unencrypted. bootstrap-root.tests.ps1
       # checks what live/bootstrap's mocked tests can't: its encryption methods, key providers and backend, its
-      # prevent_destroy settings and its providers' default tags.
+      # prevent_destroy settings and its providers' default tags; registrar-root.tests.ps1 checks the same of
+      # live/registrar.
       - name: Live roots enforce state and plan encryption
         shell: pwsh
         run: |
           ./build/tests/encryption-enforced.tests.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./build/tests/bootstrap-root.tests.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build/tests/registrar-root.tests.ps1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./build/Test-EncryptionEnforced.ps1
           exit $LASTEXITCODE
