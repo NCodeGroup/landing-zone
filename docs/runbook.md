@@ -699,11 +699,12 @@ move; only the key it applies with changes.
    ```powershell
    $file = Join-Path $HOME '.config/ncode/porkbun-registrar.json'
    New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+   New-Item -ItemType File -Force -Path $file | Out-Null
+   chmod 600 $file
    [ordered]@{
      api_key        = Read-Host -MaskInput 'API key'
      secret_api_key = Read-Host -MaskInput 'Secret API key'
    } | ConvertTo-Json | Set-Content -LiteralPath $file
-   chmod 600 $file
    ```
 
    - Who: the owner, on the bastion.
@@ -727,8 +728,9 @@ move; only the key it applies with changes.
    tofu init
    ```
 
-   Answer `<aws-region>` and the 12 digits of `ncode-audit`'s account ID. With step 3's key, set `PORKBUN_API_KEY` and
-   `PORKBUN_SECRET_API_KEY` with `Read-Host -MaskInput` instead of reading the file.
+   Answer `Region` with `<aws-region>` and `Audit account ID` with the 12 digits of `ncode-audit`'s account ID. With
+   step 3's key, set `PORKBUN_API_KEY` and `PORKBUN_SECRET_API_KEY` with `Read-Host -MaskInput` instead of reading
+   the file.
    - Who: the owner.
    - Check: `tofu init` reports that OpenTofu has been successfully initialized.
 5. **The first apply adopts** what each domain has, and so does the first apply after a domain joins `local.domains`:
