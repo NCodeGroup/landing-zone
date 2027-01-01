@@ -110,3 +110,27 @@ variable "budget_alert_email" {
     error_message = "budget_alert_email must be off NCode Group's domains (ADR-1007 decision 4)."
   }
 }
+
+variable "bastion_ca_certificate" {
+  description = "PEM certificate of the certificate authority that issues the bastion's client certificate, which the bastion's IAM Roles Anywhere trust anchor trusts (ADR-1011). Read from the environment, never committed."
+  type        = string
+
+  validation {
+    condition = alltrue([
+      startswith(trimspace(var.bastion_ca_certificate), "-----BEGIN CERTIFICATE-----"),
+      endswith(trimspace(var.bastion_ca_certificate), "-----END CERTIFICATE-----"),
+      length(regexall("-----BEGIN CERTIFICATE-----", var.bastion_ca_certificate)) == 1,
+    ])
+    error_message = "bastion_ca_certificate must be one PEM certificate, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----."
+  }
+}
+
+variable "bastion_certificate_cn" {
+  description = "Common name in the subject of the bastion's client certificate, the one certificate the bastion's roles trust (ADR-1011). Read from the environment, never committed."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", var.bastion_certificate_cn))
+    error_message = "bastion_certificate_cn must be a common name of 1 to 64 letters, digits, dots, underscores and hyphens, without a wildcard."
+  }
+}

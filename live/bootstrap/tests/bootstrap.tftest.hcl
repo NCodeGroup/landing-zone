@@ -24,6 +24,12 @@ mock_provider "aws" {
       group_id = "11111111-2222-3333-4444-555555555555"
     }
   }
+
+  mock_resource "aws_rolesanywhere_trust_anchor" {
+    defaults = {
+      arn = "arn:aws:rolesanywhere:us-west-2:111111111111:trust-anchor/11111111-2222-3333-4444-555555555555"
+    }
+  }
 }
 
 mock_provider "aws" {
@@ -69,6 +75,20 @@ override_resource {
 }
 
 override_resource {
+  target = aws_iam_role.bastion_read
+  values = {
+    arn = "arn:aws:iam::111111111111:role/ncode-bastion-read"
+  }
+}
+
+override_resource {
+  target = aws_iam_role.bastion_change
+  values = {
+    arn = "arn:aws:iam::111111111111:role/ncode-bastion-change"
+  }
+}
+
+override_resource {
   target = aws_kms_key.trail
   values = {
     arn = "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
@@ -80,6 +100,10 @@ variables {
   aws_region            = "us-west-2"
   audit_root_email      = "owner+ncode-audit@example.com"
   budget_alert_email    = "owner+aws-budget@example.com"
+
+  # Placeholders: the real certificate and common name come from the environment (ADR-1011).
+  bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
+  bastion_certificate_cn = "bastion.example"
 }
 
 run "account_names" {
@@ -374,8 +398,8 @@ run "service_control_policies" {
   }
 
   assert {
-    condition     = toset(keys(aws_organizations_policy.member_accounts)) == toset(["guardrails", "regions", "trail"])
-    error_message = "The organization must have the guardrails, regions and trail service control policies."
+    condition     = toset(keys(aws_organizations_policy.member_accounts)) == toset(["bastion", "guardrails", "regions", "trail"])
+    error_message = "The organization must have the bastion, guardrails, regions and trail service control policies."
   }
 
   assert {
@@ -388,7 +412,7 @@ run "service_control_policies" {
   assert {
     condition = alltrue([
       for a in aws_organizations_policy_attachment.member_accounts : a.target_id == "r-exam"
-    ]) && length(aws_organizations_policy_attachment.member_accounts) == 3
+    ]) && length(aws_organizations_policy_attachment.member_accounts) == 4
     error_message = "Each policy must be attached to the organization's root, which bounds every member account (ADR-1006 decision 5)."
   }
 
@@ -624,4 +648,449 @@ run "budget_alert_email_is_off_ncode_groups_domains" {
   }
 
   expect_failures = [var.budget_alert_email]
+}
+
+run "bastion_ca_certificate_is_one_pem_certificate" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "placeholder"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_text_before_the_certificate" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "subject=placeholder\n-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_text_after_the_certificate" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\nplaceholder\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_a_certificate_without_its_end_line" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_ca_certificate_refuses_two_certificates" {
+  command = plan
+
+  variables {
+    bastion_ca_certificate = "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----\n"
+  }
+
+  expect_failures = [var.bastion_ca_certificate]
+}
+
+run "bastion_certificate_cn_has_no_wildcard" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "*.example"
+  }
+
+  expect_failures = [var.bastion_certificate_cn]
+}
+
+run "bastion_certificate_cn_of_64_characters_is_enough" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "0123456789012345678901234567890123456789012345678901234567890123"
+  }
+}
+
+run "bastion_certificate_cn_of_65_characters_is_too_long" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "01234567890123456789012345678901234567890123456789012345678901234"
+  }
+
+  expect_failures = [var.bastion_certificate_cn]
+}
+
+run "bastion_certificate_cn_starts_with_a_letter_or_a_digit" {
+  command = plan
+
+  variables {
+    bastion_certificate_cn = "-bastion.example"
+  }
+
+  expect_failures = [var.bastion_certificate_cn]
+}
+
+run "bastion_identity" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      aws_rolesanywhere_trust_anchor.bastion.name == "ncode-bastion",
+      aws_rolesanywhere_trust_anchor.bastion.enabled,
+      one(aws_rolesanywhere_trust_anchor.bastion.source).source_type == "CERTIFICATE_BUNDLE",
+      one(one(aws_rolesanywhere_trust_anchor.bastion.source).source_data).x509_certificate_data == var.bastion_ca_certificate,
+    ])
+    error_message = "The trust anchor must trust the certificate authority bastion_ca_certificate holds (ADR-1011 decision 1)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_rolesanywhere_profile.bastion.enabled,
+      aws_rolesanywhere_profile.bastion.duration_seconds == 3600,
+      toset(aws_rolesanywhere_profile.bastion.role_arns) == toset([aws_iam_role.bastion_read.arn, aws_iam_role.bastion_change.arn]),
+    ])
+    error_message = "The profile must hand out one-hour sessions of the read-only and the change role alone."
+  }
+
+  assert {
+    condition = alltrue([
+      for role in [aws_iam_role.bastion_read, aws_iam_role.bastion_change] :
+      length(jsondecode(role.assume_role_policy).Statement) == 1 && alltrue([
+        for s in jsondecode(role.assume_role_policy).Statement :
+        s.Effect == "Allow"
+        && s.Principal == { Service = "rolesanywhere.amazonaws.com" }
+        && toset(s.Action) == toset(["sts:AssumeRole", "sts:SetSourceIdentity", "sts:TagSession"])
+        && s.Condition.ArnEquals["aws:SourceArn"] == aws_rolesanywhere_trust_anchor.bastion.arn
+        && s.Condition.StringEquals["aws:PrincipalTag/x509Subject/CN"] == "bastion.example"
+      ])
+    ])
+    error_message = "Both bastion roles must trust only the one client certificate, through the trust anchor (ADR-1011 decision 1)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_iam_role.bastion_read.name == "ncode-bastion-read",
+      aws_iam_role_policy_attachment.bastion_read.role == "ncode-bastion-read",
+      aws_iam_role_policy_attachment.bastion_read.policy_arn == "arn:aws:iam::aws:policy/ReadOnlyAccess",
+      [
+        for s in jsondecode(aws_iam_role_policy.bastion_read.policy).Statement : s if s.Effect == "Allow"
+        ] == [{
+          Sid      = "AssumeTheReadRoleOfEachMemberAccount"
+          Effect   = "Allow"
+          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+          Resource = "arn:aws:iam::*:role/ncode-bastion-read"
+      }],
+    ])
+    error_message = "The read-only role must hold AWS's ReadOnlyAccess and may only assume the read-only role of each member account (ADR-1011 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_iam_role.bastion_change.name == "ncode-bastion-change",
+      [
+        for s in jsondecode(aws_iam_role_policy.bastion_change.policy).Statement : s if s.Effect == "Allow"
+        ] == [{
+          Sid      = "AssumeTheChangeRoleOfEachWorkloadAccount"
+          Effect   = "Allow"
+          Action   = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+          Resource = "arn:aws:iam::*:role/ncode-bastion-change"
+      }],
+    ])
+    error_message = "The change role may do nothing in ncode-mgmt but assume the change role of each workload account (ADR-1011 decision 3)."
+  }
+
+  assert {
+    condition = alltrue([
+      for p in [aws_iam_role_policy.bastion_read.policy, aws_iam_role_policy.bastion_change.policy] :
+      toset([for s in jsondecode(p).Statement : s.Sid if s.Effect == "Deny"]) == toset(["DenySecretValues", "DenyDecryptingButWithTheTrailKey", "DenyObjectContentsButTheTrailLogs"])
+    ])
+    error_message = "Both bastion roles must be denied secret and sensitive values in ncode-mgmt, which no service control policy bounds (ADR-1011 decision 4)."
+  }
+
+  assert {
+    condition     = one(jsondecode(aws_iam_role.bastion_crl_publisher.assume_role_policy).Statement).Condition.ArnLike["aws:PrincipalArn"] == "arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+    error_message = "Only the administrators' IAM Identity Center role may assume the revocation list's publisher role (ADR-1011 decision 6)."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.bastion_crl_publisher.policy).Statement == [
+      {
+        Sid      = "ImportTheRevocationList"
+        Effect   = "Allow"
+        Action   = "rolesanywhere:ImportCrl"
+        Resource = "*"
+      },
+      {
+        Sid      = "UpdateTheRevocationList"
+        Effect   = "Allow"
+        Action   = "rolesanywhere:UpdateCrl"
+        Resource = "arn:aws:rolesanywhere:us-west-2:111111111111:crl/*"
+      },
+    ]
+    error_message = "The publisher role may import and update the revocation list and do nothing else (ADR-1011 decision 6)."
+  }
+}
+
+run "bastion_member_read_roles" {
+  command = plan
+
+  assert {
+    condition     = contains(aws_organizations_organization.this.aws_service_access_principals, "member.org.stacksets.cloudformation.amazonaws.com")
+    error_message = "The organization must trust CloudFormation StackSets, which deploy the bastion's roles to every member account."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_cloudformation_stack_set.bastion_read.permission_model == "SERVICE_MANAGED",
+      one(aws_cloudformation_stack_set.bastion_read.auto_deployment).enabled,
+      one(aws_cloudformation_stack_set_instance.bastion_read.deployment_targets).organizational_unit_ids == toset(["r-exam"]),
+    ])
+    error_message = "The read-only stack set must deploy to every account of the organization's root, and to each account that joins later (ADR-1011 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.RoleName == "ncode-bastion-read",
+      jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.AssumeRolePolicyDocument.Statement == [{
+        Sid       = "TrustTheReadRoleOfTheManagementAccount"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::111111111111:role/ncode-bastion-read" }
+        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+      }],
+      try(jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Condition, null) == null,
+    ])
+    error_message = "Every member account, ncode-audit included, must hold the read-only role, trusted by ncode-mgmt's role of its name alone (ADR-1011 decision 2)."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.ManagedPolicyArns == ["arn:aws:iam::aws:policy/ReadOnlyAccess"],
+      one(jsondecode(aws_cloudformation_stack_set.bastion_read.template_body).Resources.ReadRole.Properties.Policies).PolicyDocument.Statement == [{
+        Sid      = "DecryptTheTrailLogs"
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
+      }],
+    ])
+    error_message = "The read-only role of a member account must change nothing: AWS's ReadOnlyAccess and decrypting the trail's logs alone."
+  }
+}
+
+run "bastion_member_change_roles" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      aws_cloudformation_stack_set.bastion_change.permission_model == "SERVICE_MANAGED",
+      one(aws_cloudformation_stack_set.bastion_change.auto_deployment).enabled,
+      one(aws_cloudformation_stack_set_instance.bastion_change.deployment_targets).organizational_unit_ids == toset(["r-exam"]),
+    ])
+    error_message = "The change stack set must deploy to every account of the organization's root, and to each account that joins later (ADR-1011 decision 3)."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.ChangeRole.Properties.RoleName == "ncode-bastion-change",
+      jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.ChangeRole.Properties.AssumeRolePolicyDocument.Statement == [{
+        Sid       = "TrustTheChangeRoleOfTheManagementAccount"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::111111111111:role/ncode-bastion-change" }
+        Action    = ["sts:AssumeRole", "sts:SetSourceIdentity"]
+      }],
+      jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.ChangeRole.Properties.PermissionsBoundary == { Ref = "Boundary" },
+    ])
+    error_message = "The change role of a workload account must be trusted by ncode-mgmt's role of its name alone and carry the bastion's boundary (ADR-1011 decisions 3 and 5)."
+  }
+
+  assert {
+    condition = alltrue([
+      jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Conditions.IsAWorkloadAccount == { "Fn::Not" = [{ "Fn::Equals" = [{ Ref = "AWS::AccountId" }, "222222222222"] }] },
+      jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.ChangeRole.Condition == "IsAWorkloadAccount",
+      jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Condition == "IsAWorkloadAccount",
+    ])
+    error_message = "ncode-audit must have no change role and no boundary (ADR-1011 decision 3)."
+  }
+}
+
+run "bastion_guardrails" {
+  command = plan
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "account:*", "aws-portal:*", "billing:*", "budgets:*", "ce:*", "cur:*", "identitystore:*", "invoicing:*",
+        "organizations:*", "payments:*", "sso-directory:*", "sso:*", "tax:*",
+      ]) && s.Resource == "*"
+      if s.Sid == "DenyTheOrganizationIdentityCenterBillingAndBudgets"
+    ])
+    error_message = "The guardrails must deny changes to the organization, its accounts and policies, IAM Identity Center, billing and budgets."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && s.Action == "rolesanywhere:*" && s.Resource == "*" if s.Sid == "DenyRolesAnywhere"
+      ]) && one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["cloudformation:*", "iam:*"]) && toset(s.Resource) == toset([
+        "arn:aws:cloudformation:*:*:stack/StackSet-ncode-bastion-*",
+        "arn:aws:iam::*:policy/ncode-bastion-boundary",
+        "arn:aws:iam::*:role/ncode-bastion-change",
+        "arn:aws:iam::*:role/ncode-bastion-read",
+      ])
+      if s.Sid == "DenyChangesToTheBastionRolesAndGuardrails"
+    ])
+    error_message = "The guardrails must deny changes to the trust anchor, the profile, the bastion roles, their stacks and the boundary."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["iam:CreateAccessKey", "iam:CreateUser"]) if s.Sid == "DenyIamUsersAndAccessKeys"
+      ]) && one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["iam:CreateRole", "iam:PutRolePermissionsBoundary"])
+      && s.Condition.StringNotLike["iam:PermissionsBoundary"] == "arn:aws:iam::*:policy/ncode-bastion-boundary"
+      if s.Sid == "DenyRolesWithoutTheBoundary"
+      ]) && one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && s.Action == "iam:DeleteRolePermissionsBoundary" if s.Sid == "DenyRemovingTheBoundary"
+    ])
+    error_message = "The guardrails must deny IAM users and access keys, and any role without the bastion's boundary."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "iam:AddClientIDToOpenIDConnectProvider", "iam:CreateOpenIDConnectProvider", "iam:CreateSAMLProvider",
+        "iam:DeleteOpenIDConnectProvider", "iam:DeleteSAMLProvider", "iam:RemoveClientIDFromOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint", "iam:UpdateSAMLProvider",
+      ]) && s.Resource == "*"
+      if s.Sid == "DenyIdentityProviders"
+    ])
+    error_message = "The guardrails must deny creating, changing or deleting an IAM OIDC or SAML identity provider."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "iam:AttachRolePolicy", "iam:CreateRole", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy",
+        "iam:PassRole", "iam:PutRolePermissionsBoundary", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole",
+        "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription",
+      ]) && s.NotResource == "arn:aws:iam::*:role/ncode-bastion/*"
+      if s.Sid == "DenyRoleChangesOutsideTheBastionPath"
+      ]) && one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && s.Action == "sts:AssumeRole" && s.NotResource == "arn:aws:iam::*:role/ncode-bastion/*"
+      if s.Sid == "DenyAssumingRolesOutsideTheBastionPath"
+    ])
+    error_message = "The guardrails must deny assuming, passing or changing any role but those under the bastion's path, OrganizationAccountAccessRole and the administrators' roles among them."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "iam:CreatePolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion",
+      ]) && s.NotResource == "arn:aws:iam::*:policy/ncode-bastion/*"
+      if s.Sid == "DenyPolicyChangesOutsideTheBastionPath"
+    ])
+    error_message = "The guardrails must deny changing or deleting any managed policy but those under the bastion's path."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset([
+        "kms:CreateGrant", "kms:PutKeyPolicy", "s3:DeleteBucketPolicy", "s3:PutAccessPointPolicy", "s3:PutBucketAcl",
+        "s3:PutBucketPolicy", "s3:PutObjectAcl", "s3:PutObjectVersionAcl", "secretsmanager:DeleteResourcePolicy",
+        "secretsmanager:PutResourcePolicy",
+      ])
+      if s.Sid == "DenyChangingSecretKeyAndBucketPolicies"
+    ])
+    error_message = "The guardrails must deny changing a secret's, a key's or a bucket's own policy or grants."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_cloudformation_stack_set.bastion_change.template_body).Resources.Boundary.Properties.PolicyDocument.Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["cloudtrail:*", "kms:*", "s3:*"]) && toset(s.Resource) == toset([
+        "arn:aws:kms:us-west-2:222222222222:key/11111111-2222-3333-4444-555555555555",
+        "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000",
+        "arn:aws:s3:::ncode-audit-tofu-state-222222222222",
+        "arn:aws:s3:::ncode-audit-tofu-state-222222222222/*",
+        "arn:aws:cloudtrail:us-west-2:111111111111:trail/ncode-organization",
+        "arn:aws:s3:::ncode-audit-cloudtrail-222222222222",
+        "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/*",
+      ])
+      if s.Sid == "DenyTheLandingZoneStateAndTrail"
+    ])
+    error_message = "The guardrails must deny the landing zone's state and its key, and the organization trail and its bucket and key."
+  }
+}
+
+run "bastion_secrets" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Condition.ArnLike["aws:PrincipalArn"] == ["arn:aws:iam::*:role/ncode-bastion-*", "arn:aws:iam::*:role/ncode-bastion/*"]
+      if startswith(s.Sid, "BastionDeny")
+    ])
+    error_message = "The denial of secret values must bound the bastion's roles and the roles the change role creates alone, so the administrators can still read them (ADR-1011 decision 4)."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && s.Resource == "*" && toset(s.Action) == toset([
+        "secretsmanager:BatchGetSecretValue", "secretsmanager:GetSecretValue", "ssm:GetParameter", "ssm:GetParameterHistory",
+        "ssm:GetParameters", "ssm:GetParametersByPath",
+      ])
+      if s.Sid == "BastionDenySecretValues"
+    ])
+    error_message = "A policy must deny the bastion's roles the values in Secrets Manager and SSM Parameter Store."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["kms:Decrypt", "kms:ReEncryptFrom"])
+      && s.NotResource == "arn:aws:kms:us-west-2:222222222222:key/66666666-7777-8888-9999-000000000000"
+      if s.Sid == "BastionDenyDecryptingButWithTheTrailKey"
+    ])
+    error_message = "A policy must deny the bastion's roles decrypting with any KMS key but the trail's."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectVersionForReplication"])
+      && s.NotResource == "arn:aws:s3:::ncode-audit-cloudtrail-222222222222/*"
+      if s.Sid == "BastionDenyObjectContentsButTheTrailLogs"
+    ])
+    error_message = "A policy must deny the bastion's roles the contents of every S3 object but the trail's logs."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_organizations_policy.member_accounts["bastion"].content).Statement :
+      s.Effect == "Deny" && toset(s.Action) == toset(["rolesanywhere:ImportCrl", "rolesanywhere:UpdateCrl"])
+      && s.Condition.ArnNotLike["aws:PrincipalArn"] == "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
+      if s.Sid == "DenyRevocationListChangesButByAdministrators"
+    ])
+    error_message = "A policy must deny importing or updating a revocation list to every principal but the administrators' role (ADR-1011 decision 6)."
+  }
 }
