@@ -55,10 +55,11 @@ folder outside the repository whose one `.tf` file declares only that provider, 
 ## Versions
 
 `.opentofu-version`, `.terraform-docs-version` and `.trivy-version` pin the tools, and `tenv tofu install` installs the
-OpenTofu version `.opentofu-version` names. Dependabot moves the `gitleaks` hook's `rev` in `.pre-commit-config.yaml`,
-and the weekly `tool-pins` workflow reports a pin that is behind its upstream release. When raising a pin, take the
-newest upstream release that is at least three days old, the cooldown that ADR-0009 in
-`docs/decisions/project-template/` sets for every new version.
+OpenTofu version `.opentofu-version` names. Dependabot moves the `gitleaks` hook's `rev` in `.pre-commit-config.yaml`
+and, through its `opentofu` entry, the providers of each root under `live/`: their constraints in `versions.tf` and
+their pins and checksums in `.terraform.lock.hcl`. The weekly `tool-pins` workflow reports a tool pin that is behind
+its upstream release. When raising a pin or a provider by hand, take the newest upstream release that is at least
+three days old, the cooldown that ADR-0009 in `docs/decisions/project-template/` sets for every new version.
 
 ## Local Checks
 

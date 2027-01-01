@@ -72,3 +72,22 @@ updates:
       pre-commit-security:
         applies-to: security-updates
         patterns: ["*"]
+  # The providers of each root under live/: their constraints in versions.tf and their pins and checksums in the
+  # .terraform.lock.hcl beside them, which Dependabot moves together. The validate workflow's Live roots job
+  # initializes each root with -lockfile=readonly, validates it and runs its tests on the pull request.
+  - package-ecosystem: opentofu
+    directories:
+      - "/live/*"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      opentofu:
+        patterns: ["*"]
+      opentofu-security:
+        applies-to: security-updates
+        patterns: ["*"]
