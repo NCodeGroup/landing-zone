@@ -940,7 +940,7 @@ sets who administers it and what its users and guests may do
 
 | Placeholder | Meaning |
 | --- | --- |
-| `<owner>` | The owner's sign-in name in the tenant, at `ncodegroup.onmicrosoft.com` |
+| `<owner>` | The owner's sign-in name in the tenant: at `ncodegroup.onmicrosoft.com` until step 13, and at `ncodegroup.com` after it |
 | `<emergency admin>` | The emergency administrator's sign-in name there, kept with its password |
 
 ### Open the Tenant
@@ -1049,6 +1049,14 @@ sets who administers it and what its users and guests may do
     - Who: the owner.
     - Check: `nslookup -type=TXT selector1._domainkey.<domain> 1.1.1.1` prints a key, and the headers of a message sent to an
       outside mailbox say `dkim=pass` for the domain.
+13. **Give the owner their addresses,** once step 11 is done. In the Microsoft 365 admin center, under *Users*, *Active
+    users*, choose the owner, then *Manage username and email*. Add the addresses at both domains, and make the one at
+    `ncodegroup.com` the primary one. That also changes the sign-in name to it
+    ([ADR-1022](decisions/1022-the-tenants-owner-signs-in-with-the-address-people-write-to.md)). Keep the
+    name at `ncodegroup.onmicrosoft.com` as an alias, and never change `<emergency admin>`'s.
+    - Who: the owner.
+    - Check: a message from an outside mailbox reaches each address, and a reply arrives there from the primary one. In a
+      private window, a sign-in with the new name and the passkey succeeds, and so does step 6's check.
 
 ### Rollback
 

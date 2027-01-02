@@ -1,6 +1,6 @@
 # 1017. No account depends on what it hosts or controls for access, recovery or repair
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1022)
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
 - **Amends:** 1005

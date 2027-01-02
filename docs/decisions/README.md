@@ -88,8 +88,9 @@ records are indexed in [project-template/](project-template/README.md).
 | [1014](./1014-the-bastion-reads-cloudflare-with-one-token-and-changes-it-with-another.md) | The owner's bastion reads NCode Group's Cloudflare account with one token, and changes its zones with another | Accepted (amends 1009 and 1011; amended by 1020 and 1021) |
 | [1015](./1015-the-platform-gets-a-new-aws-account.md) | The platform gets a new AWS account that the landing zone creates, and its old account is closed | Accepted (amends 1002 and 1006) |
 | [1016](./1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) | Bootstrap is applied by hand, and everything after it by GitHub Actions | Accepted (amends 1001, 1009 and 1011) |
-| [1017](./1017-no-account-depends-on-what-it-hosts-for-access.md) | No account depends on what it hosts or controls for access, recovery or repair | Accepted (amends 1005) |
+| [1017](./1017-no-account-depends-on-what-it-hosts-for-access.md) | No account depends on what it hosts or controls for access, recovery or repair | Accepted (amends 1005; amended by 1022) |
 | [1018](./1018-the-microsoft-tenants-access-is-a-bootstrap-root.md) | The Microsoft tenant's access is a bootstrap root, applied with an app that lasts one session | Accepted (amends 1009; amended by 1019) |
 | [1019](./1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) | The mail pipeline changes DNS and branding, never a domain or a mailbox | Accepted (amends 1018) |
 | [1020](./1020-the-bastions-change-token-gets-two-more-permissions-for-one-apply.md) | The bastion's change token gets two more permissions for one apply of the Cloudflare root | Superseded by 1021 (amends 1014) |
 | [1021](./1021-the-cloudflare-root-applies-with-a-token-made-for-the-session.md) | The Cloudflare root applies with a token the owner makes for the session under their own profile | Accepted (supersedes 1020; amends 1009 and 1014) |
+| [1022](./1022-the-tenants-owner-signs-in-with-the-address-people-write-to.md) | The Microsoft tenant's owner signs in with the address people write to, and the emergency administrator doesn't | Accepted (amends 1017) |
