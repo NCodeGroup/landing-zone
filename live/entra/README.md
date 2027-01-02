@@ -7,6 +7,7 @@ The landing zone's root for access to NCode Group's Microsoft 365 tenant, `ncode
 | The emergency administrator and its role, kept with `prevent_destroy` | [ADR-1018](../../docs/decisions/1018-the-microsoft-tenants-access-is-a-bootstrap-root.md) decision 4 |
 | What users and guests may do: only administrators approve or register apps and create tenants, and only they and holders of the Guest Inviter role invite guests | [ADR-1018](../../docs/decisions/1018-the-microsoft-tenants-access-is-a-bootstrap-root.md) decision 1 |
 | The passkey policy | [ADR-1005](../../docs/decisions/1005-vendor-sign-in-and-second-owners.md) decision 1 |
+| The mail domains `ncodegroup.com` and `ncodegroup.net`, kept with `prevent_destroy`, and the record that verifies each | [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) decision 2 |
 | The app each pipeline signs in as, one that plans and one that applies, each for one GitHub environment and with one permission | [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) |
 
 The owner's own account, made at sign-up, and the tenant's security defaults are not in this root. Removing one of the
@@ -43,9 +44,11 @@ and `build/Stop-EntraSession.ps1` deletes. The numbered steps are in the runbook
 | [azuread_directory_role_assignment.emergency_admin](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/directory_role_assignment) | resource |
 | [azuread_service_principal.pipeline](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/service_principal) | resource |
 | [azuread_user.emergency_admin](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/user) | resource |
+| [msgraph_resource.domain](https://registry.terraform.io/providers/microsoft/msgraph/latest/docs/resources/resource) | resource |
 | [msgraph_update_resource.authorization_policy](https://registry.terraform.io/providers/microsoft/msgraph/latest/docs/resources/update_resource) | resource |
 | [msgraph_update_resource.passkeys](https://registry.terraform.io/providers/microsoft/msgraph/latest/docs/resources/update_resource) | resource |
 | [azuread_service_principal.graph](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/data-sources/service_principal) | data source |
+| [msgraph_resource.domain_verification](https://registry.terraform.io/providers/microsoft/msgraph/latest/docs/data-sources/resource) | data source |
 
 ## Inputs
 
@@ -60,6 +63,7 @@ and `build/Stop-EntraSession.ps1` deletes. The numbered steps are in the runbook
 
 | Name | Description |
 | ---- | ----------- |
+| domain\_verification\_records | The TXT record by which Microsoft verifies each mail domain, which live/mail publishes. It is public once published. |
 | emergency\_admin\_object\_id | Object ID of the emergency administrator, which names the account in the tenant's sign-in and audit logs. |
 | pipeline\_client\_ids | Client IDs each pipeline signs in to the tenant with, by pipeline and job, such as mail-plan. They are no secret. |
 <!-- prettier-ignore-end -->

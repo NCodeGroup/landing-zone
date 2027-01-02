@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 #requires -version 7
+
 <#
 .SYNOPSIS
     Signs in to NCode Group's Microsoft tenant and makes the app that one apply of live/entra uses.
@@ -19,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 $entraRoles = @(
     'Application.ReadWrite.All'
     'AppRoleAssignment.ReadWrite.All'
+    'Domain.ReadWrite.All'
     'Policy.Read.All'
     'Policy.ReadWrite.AuthenticationMethod'
     'Policy.ReadWrite.Authorization'
