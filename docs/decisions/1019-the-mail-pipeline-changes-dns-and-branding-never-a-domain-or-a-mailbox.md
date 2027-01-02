@@ -47,6 +47,8 @@ than their names say (read 2027-01-02):
   sign in as anyone or read a mailbox. No vendor's login depends on these domains
   ([ADR-1017](1017-no-account-depends-on-what-it-hosts-for-access.md)).
 - Adding a mail domain takes a bootstrap session, which is rare.
+- A bootstrap session's app also manages apps and their permissions, which making the pipeline's apps takes. It could
+  already grant any role, so its reach is the one ADR-1018 accepts for the length of a session.
 
 ## References
 
