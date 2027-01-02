@@ -41,8 +41,8 @@ run "sets_each_ds_record" {
   command = plan
 
   assert {
-    condition     = sort(keys(porkbun_dnssec_record.this)) == tolist(["ncode.io:2371", "nidentity.io:2371"])
-    error_message = "The root must manage one DS record each for ncode.io and nidentity.io, and none for another domain."
+    condition     = sort(keys(porkbun_dnssec_record.this)) == tolist(["ncode.io:2371", "ncodegroup.com:2371", "ncodegroup.net:2371", "nidentity.io:2371"])
+    error_message = "The root must manage one DS record each for ncode.io, nidentity.io and the two mail domains, and none for another domain."
   }
 
   assert {
@@ -63,6 +63,26 @@ run "sets_each_ds_record" {
       digest      = "E82C2905DDA78FD1764500F399C209F8501CF71732A443701B89D1D9712AB4A3"
     }
     error_message = "ncode.io's DS record must be key tag 2371, algorithm 13, digest type 2, with its SHA-256 digest."
+  }
+
+  assert {
+    condition = porkbun_dnssec_record.this["ncodegroup.com:2371"].domain == "ncodegroup.com" && porkbun_dnssec_record.this["ncodegroup.com:2371"].ds_data == {
+      key_tag     = "2371"
+      algorithm   = 13
+      digest_type = 2
+      digest      = "A04E26236F588B8C314B20A449D752A4A176200A493DB1393AD5A1B73A107A97"
+    }
+    error_message = "ncodegroup.com's DS record must be key tag 2371, algorithm 13, digest type 2, with its SHA-256 digest."
+  }
+
+  assert {
+    condition = porkbun_dnssec_record.this["ncodegroup.net:2371"].domain == "ncodegroup.net" && porkbun_dnssec_record.this["ncodegroup.net:2371"].ds_data == {
+      key_tag     = "2371"
+      algorithm   = 13
+      digest_type = 2
+      digest      = "421629F67F1683734DFD2C363F1BB7C5E5F2B54902ECECAD65CA25D63B1F0D07"
+    }
+    error_message = "ncodegroup.net's DS record must be key tag 2371, algorithm 13, digest type 2, with its SHA-256 digest."
   }
 }
 
