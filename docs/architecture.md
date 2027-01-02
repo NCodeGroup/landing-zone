@@ -12,6 +12,7 @@ requirements.
 | --- | --- |
 | [`live/bootstrap`](../live/bootstrap/README.md) | The first OpenTofu root: NCode Group's AWS organization with its service control policies, trail and budget, the `ncode-audit` account, the bucket and KMS key in it that hold the landing zone's state, the administrators' IAM Identity Center sign-in, and the bastion's IAM Roles Anywhere identity and its roles in every account |
 | [`live/registrar`](../live/registrar/README.md) | The root of NCode Group's domains at Porkbun, the registrar: each domain's nameservers and DS records, set through Porkbun's API with a key limited to the `domains` permission |
+| [`live/entra`](../live/entra/README.md) | The root for access to NCode Group's Microsoft 365 tenant: its emergency administrator, its passkey policy, and what its users and guests may do |
 | [runbook.md](runbook.md) | The numbered manual steps: the roots' applies, and what no vendor's API does, each with who does it and how to check it |
 | `build/` and the `validate` workflow | The checks of every root under `live/`: format, enforced encryption, init, validate, tests with mocked providers, generated docs and the configuration scan |
 
@@ -27,8 +28,8 @@ requirements.
   and short-lived credentials. Every other root is applied by a GitHub Actions pipeline of its own, from `main` alone:
   the owner reviews the plan file and approves the run, and the apply uses that same file
   ([ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md),
-  [ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)). Both roots above are bootstrap, and
-  no workflow holds a credential for either.
+  [ADR-1009](decisions/1009-owner-applies-roots-with-short-lived-credentials.md)). Every root above is bootstrap, and
+  no workflow holds a credential for one.
 
 ## Build and Release
 

@@ -931,3 +931,100 @@ Steps 1 and 2 create it in an organization whose first applies are done.
 - `ncode-identity` keeps `prevent_destroy`, so no apply closes it. To give it up, a pull request replaces its resource
   with a `removed` block whose lifecycle sets `destroy = false` and drops its alias, its provider and its entry in
   `member_accounts`; the owner applies it, and then closes the account from `ncode-mgmt` as step 7 does.
+
+## 10. Microsoft 365: the Tenant and Its Access
+
+NCode Group's Microsoft 365 tenant, `ncodegroup.onmicrosoft.com`, holds its mail. [`live/entra`](../live/entra/README.md)
+sets who administers it and what its users and guests may do
+([ADR-1018](decisions/1018-the-microsoft-tenants-access-is-a-bootstrap-root.md)).
+
+| Placeholder | Meaning |
+| --- | --- |
+| `<owner>` | The owner's sign-in name in the tenant, at `ncodegroup.onmicrosoft.com` |
+| `<emergency admin>` | The emergency administrator's sign-in name there, kept with its password |
+
+### Open the Tenant
+
+1. **Sign up** for Microsoft 365 Business Basic for one user, in a private browser window, so the order doesn't join
+   another tenant. The sign-up form refuses a sub-address (seen 2027-01-01), so the contact address is the recovery mailbox
+   itself, as [ADR-1003](decisions/1003-owner-logins-use-recovery-sub-addresses.md) decision 3 allows. Choose *Create
+   another account instead* when it offers a sign-in, the company name `NCode Group` and the domain name `ncodegroup`.
+   Neither that name nor the country can change later. Add no domain.
+   - Who: the owner.
+   - Check: in the Microsoft 365 admin center, *Settings*, *Domains* lists `ncodegroup.onmicrosoft.com` alone.
+2. **Secure the sign-in.** Register Microsoft Authenticator when asked, then add a passkey at
+   `https://mysignins.microsoft.com/security-info`. A new tenant can refuse the passkey with error 135016, *FIDO sign-in is
+   disabled via policy*, until step 4's apply writes the policy; Authenticator works meanwhile.
+   - Who: the owner.
+   - Check: a sign-in with the passkey succeeds after step 4.
+
+### Apply the Root
+
+3. **The shell.** Open a new PowerShell in the clone's root. Microsoft's sign-in module is saved once, outside every clone:
+
+   ```powershell
+   $modules = Join-Path $HOME '.local/share/ncode/modules'
+   if (-not (Test-Path $modules)) {
+     New-Item -ItemType Directory -Path $modules | Out-Null
+     Save-PSResource -Name Microsoft.Graph.Authentication -Version 2.42.0 -Repository PSGallery -Path $modules -TrustRepository
+   }
+   Import-Module (Get-ChildItem $modules -Recurse -Filter Microsoft.Graph.Authentication.psd1)[0].FullName
+
+   $env:AWS_PROFILE = 'ncode-mgmt-admin'
+   aws sso login --use-device-code
+   $env:TF_VAR_aws_region = Read-Host 'Region'
+   $env:TF_VAR_audit_account_id = Read-Host 'Audit account ID'
+   $env:TF_VAR_emergency_admin_upn = Read-Host 'Sign-in name of the emergency administrator'
+   . ./build/Start-EntraSession.ps1
+   Set-Location live/entra
+   tofu init
+   ```
+
+   Answer `Region` with `<aws-region>`, `Audit account ID` with the 12 digits of `ncode-audit`'s account ID, and the last
+   with `<emergency admin>`. Sign in to Microsoft as `<owner>`, and leave *Consent on behalf of your organization*
+   unchecked.
+   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
+   - Check: the session script says it is ready, and `tofu init` reports that OpenTofu has been successfully initialized.
+4. **Plan, review and apply.** The first apply needs a password to create the account with, which nobody uses:
+
+   ```powershell
+   $env:TF_VAR_emergency_admin_initial_password = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(36)) + 'aA1!'
+   tofu plan -out entra.tfplan
+   tofu apply entra.tfplan
+   ```
+
+   - Who: as step 3, and the owner reviews the plan before the apply.
+   - Check: the first plan adds the emergency administrator, its role and the two policies, and changes or destroys nothing;
+     a later one changes only what its pull request changed. A `tofu plan` after the apply reports no changes.
+5. **End the session,** also after a failure:
+
+   ```powershell
+   Remove-Item entra.tfplan -ErrorAction Ignore
+   Remove-Item Env:TF_VAR_emergency_admin_initial_password -ErrorAction Ignore
+   . ../../build/Stop-EntraSession.ps1
+   ```
+
+   - Who: as step 3.
+   - Check: the script says the session has ended, and the Entra admin center's *App registrations* lists no
+     `NCode Group Bootstrap Session`.
+
+### Set Up the Emergency Administrator
+
+6. **Its password and second factor.** As `<owner>`, reset the password of `<emergency admin>` in the Microsoft 365 admin
+   center. In a private window, sign in with the temporary password and choose a random one of at least 24 characters. When
+   asked for a second factor, choose a different authenticator app, then the option to enter a key by hand. Write the
+   sign-in name, the password and that setup key on paper, add the key to an authenticator app to finish, and check the
+   paper against the app. Delete the key from the app afterwards. Keep the paper offline, in a place that neither the
+   password manager nor the phone is needed to reach.
+   - Who: the owner.
+   - Check: with the paper alone, in a new private window, a sign-in to `https://entra.microsoft.com` succeeds.
+7. **Replace the paper** once NCode Group has a hardware security key: register it as the emergency administrator's
+   passkey, then delete its authenticator and write a new password.
+   - Who: the owner.
+   - Check: a sign-in with the key succeeds, and the account's sign-in methods list no authenticator.
+
+### Rollback
+
+- A setting that blocks needed work is changed back in a pull request and applied. In an emergency, either administrator
+  changes it in the Entra admin center, and the pull request follows.
+- `prevent_destroy` keeps an apply from deleting the emergency administrator.
