@@ -27,7 +27,7 @@ graph() {
 # again. Of the reply, only the error's code goes to the log, which is public.
 send() {
   graph --fail-with-body "$@" || {
-    echo "Microsoft Graph refused ${property}: $(jq -r '.error.code' "${reply}" 2> /dev/null || true)" >&2
+    echo "Microsoft Graph refused ${property}: $(jq -er '.error.code' "${reply}" 2> /dev/null || echo 'no error code')" >&2
     exit 1
   }
 }

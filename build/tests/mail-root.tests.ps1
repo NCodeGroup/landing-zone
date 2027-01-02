@@ -153,7 +153,7 @@ $regions = @([regex]::Match($workflowText, '(?m)^  REGION: (\S+)$').Groups[1].Va
 Test-Case "build/Show-Plan.ps1's Region is the workflow's" ($regions[0] -and $regions[0] -ceq $regions[1])
 
 # What set-branding.sh asks of Microsoft Graph, from a curl that sends nothing: it logs each request on a line of its own,
-# and answers GET with FAKE_FOUND, DELETE with FAKE_LEFT and every other request with FAKE_EXIT.
+# and answers one with --fail-with-body by FAKE_EXIT, and any other with the status FAKE_FOUND for a GET or else FAKE_LEFT.
 $work = Join-Path ([IO.Path]::GetTempPath()) "mail-root-$([guid]::NewGuid().ToString('N'))"
 $saved = $env:PATH, $env:GRAPH_TOKEN, $env:GRAPH_ORGANIZATION
 $standIn = @'
