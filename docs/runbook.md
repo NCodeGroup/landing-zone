@@ -1152,3 +1152,43 @@ of *Edit*, set `$env:CLOUDFLARE_API_TOKEN` to it for step 2, and delete it with 
 
 - `prevent_destroy` keeps an apply from deleting a zone. Until step 6, nothing points at the zones.
 - To stop a token at once, delete it under *Account API Tokens*. The next apply makes a new one.
+
+## 13. The Mail Pipeline
+
+[`mail.yml`](../.github/workflows/mail.yml) applies [`live/mail`](../live/mail/README.md), the DNS records of NCode Group's
+mail domains ([ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md),
+[ADR-1019](decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md)). Sections 11 and 12
+come first: they make its environments, identities and tokens.
+
+1. **Change the records** in `live/mail`, in a pull request. Once it merges, the pipeline's `plan` job runs by itself. To
+   plan without a change, choose *Run workflow* on `main` on the workflow's page.
+   - Who: anyone who can open a pull request, and the owner merges it.
+   - Check: the run's summary lists each record it would change, and the job `apply` waits. When nothing would change, it
+     is skipped.
+2. **Read the whole plan,** from the same file the apply uses. In a PowerShell at the clone's root, on `main`:
+
+   ```powershell
+   aws sso login --use-device-code --profile ncode-mgmt-admin
+   ./build/Show-Plan.ps1
+   ```
+
+   It shows the newest run that waits. `-RunId` names another one.
+   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
+   - Check: the plan changes what the pull request changed, and nothing else.
+3. **Approve the run** on its page: *Review deployments*, the environment `mail`, *Approve and deploy*. Choose *Reject*
+   when the plan is wrong. Never approve an older run while a newer one waits: reject the older one.
+   - Who: the owner. An agent never approves a run.
+   - Check: the job `apply` passes, and `nslookup -type=MX <domain> 1.1.1.1` prints the record.
+4. **When a plan is too old:** its file is deleted after a day, and OpenTofu refuses it once the state has changed. Choose
+   *Re-run all jobs*, and start again at step 2.
+   - Who: the owner.
+   - Check: the new attempt's `apply` job waits.
+5. **When the daily run fails,** the live records differ from `main`, or a token has expired. The run's summary lists the
+   records. Run the workflow as step 1 says to put them back, or change `live/mail` to match them.
+   - Who: the owner.
+   - Check: the next run finds no changes.
+
+### Rollback
+
+- Revert the pull request, and apply the revert with steps 1 to 3.
+- To stop the pipeline, disable the workflow on its page, or do section 11's rollback.
