@@ -225,3 +225,17 @@ run "adds_the_mail_domains" {
     error_message = "The root must print the TXT record that verifies each domain."
   }
 }
+
+run "verifies_the_mail_domains_for_email" {
+  command = plan
+
+  assert {
+    condition     = { for key, call in msgraph_resource_action.domain_verification : key => "${call.method} ${call.resource_url}/${call.action}" } == { "ncodegroup.com" = "POST domains/ncodegroup.com/verify", "ncodegroup.net" = "POST domains/ncodegroup.net/verify" }
+    error_message = "Each mail domain must be verified."
+  }
+
+  assert {
+    condition     = { for key, domain in msgraph_update_resource.domain_services : key => "${domain.url} ${join(",", domain.body.supportedServices)}" } == { "ncodegroup.com" = "domains/ncodegroup.com Email", "ncodegroup.net" = "domains/ncodegroup.net Email" }
+    error_message = "Each mail domain must serve email and nothing else."
+  }
+}
