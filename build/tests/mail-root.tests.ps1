@@ -161,6 +161,7 @@ try {
     Set-Content -LiteralPath $curl -NoNewline -Value "#!/usr/bin/env bash`nprintf 'arg:%s\n' `"`$@`"`nsed 's/^/stdin:/'`nexit `"`${FAKE_EXIT:-0}`"`n"
     chmod +x $curl
     $env:PATH = "$work$([IO.Path]::PathSeparator)$env:PATH"
+    if ((bash -c 'command -v curl') -cne $curl) { throw 'The stand-in curl is not the one bash finds, so the script would call Microsoft.' }
     $env:GRAPH_TOKEN = 'hidden-token'
     $env:GRAPH_ORGANIZATION = 'tenant'
     $script = Join-Path $live 'mail/set-branding.sh'
@@ -195,3 +196,5 @@ if ($failures -gt 0) {
     exit 1
 }
 Write-Host 'All tests passed.'
+# Without this, a caller in the same PowerShell reads the exit code of the last command a case expects to fail.
+exit 0

@@ -31,6 +31,6 @@ case "${property}" in
     ;;
 esac
 
-# The retries cover the moments after the first request, which makes the branding the others change.
+# The first request makes the branding the others change, so they may get a 404 at first. Sending any of them twice is safe.
 printf 'header = "Authorization: Bearer %s"\n' "${GRAPH_TOKEN}" |
   curl --config - --fail --silent --show-error --max-time 30 --retry 4 --retry-all-errors --output /dev/null "${request[@]}"
