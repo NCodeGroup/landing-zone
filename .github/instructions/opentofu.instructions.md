@@ -71,8 +71,10 @@ three days old, the cooldown that ADR-0009 in `docs/decisions/project-template/`
 
 ## Local Checks
 
-The build and test commands in `AGENTS.md` run the format check and the tests of `build/`; the `validate` workflow runs
-these too. Run the same before a pull request:
+The build and test commands in `AGENTS.md` run the format check and two of the tests of `build/`, `tofu-strict` and
+`tool-pins`; the `validate` workflow runs these too, and it alone runs the other `build/tests/*.tests.ps1` scripts. A
+plan whose change touches the encryption check, a root's settings or the Trivy installer also runs the matching script
+(`encryption-enforced`, `bootstrap-root`, `registrar-root` or `install-trivy`). Run the same before a pull request:
 
 ```powershell
 tofu fmt -check -recursive
