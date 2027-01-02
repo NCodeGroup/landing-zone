@@ -4,15 +4,20 @@ locals {
   state_bucket_prefix = "ncode-audit-tofu-state"
   state_key_alias     = "alias/ncode-audit-tofu-state"
 
-  # The zones live/cloudflare makes.
-  domains = toset(["ncodegroup.com", "ncodegroup.net"])
+  # The zones live/cloudflare makes, each with the value by which Microsoft verifies that the tenant owns the domain:
+  # live/entra's output domain_verification_records.
+  domains = {
+    "ncodegroup.com" = { verification = "MS=ms10691503" }
+    "ncodegroup.net" = { verification = "MS=ms29171733" }
+  }
 
-  # What Microsoft 365 needs to receive and send each domain's mail, and what tells others to refuse mail that only
-  # claims to come from it.
+  # What Microsoft 365 needs to verify each domain and to receive and send its mail, and what tells others to refuse mail
+  # that only claims to come from it.
   records = merge([
-    for domain in local.domains : {
+    for domain, settings in local.domains : {
       "${domain}:mx"           = { domain = domain, name = domain, type = "MX", content = "${replace(domain, ".", "-")}.mail.protection.outlook.com", priority = 0 }
       "${domain}:spf"          = { domain = domain, name = domain, type = "TXT", content = "\"v=spf1 include:spf.protection.outlook.com -all\"", priority = null }
+      "${domain}:verification" = { domain = domain, name = domain, type = "TXT", content = "\"${settings.verification}\"", priority = null }
       "${domain}:dmarc"        = { domain = domain, name = "_dmarc.${domain}", type = "TXT", content = "\"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s\"", priority = null }
       "${domain}:autodiscover" = { domain = domain, name = "autodiscover.${domain}", type = "CNAME", content = "autodiscover.outlook.com", priority = null }
     }
