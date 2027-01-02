@@ -11,8 +11,8 @@ locals {
     "ncodegroup.net" = { verification = "MS=ms29171733" }
   }
 
-  # What Microsoft 365 needs to receive and send each domain's mail, and what tells others to refuse mail that only
-  # claims to come from it.
+  # What Microsoft 365 needs to verify each domain and to receive and send its mail, and what tells others to refuse mail
+  # that only claims to come from it.
   records = merge([
     for domain, settings in local.domains : {
       "${domain}:mx"           = { domain = domain, name = domain, type = "MX", content = "${replace(domain, ".", "-")}.mail.protection.outlook.com", priority = 0 }
