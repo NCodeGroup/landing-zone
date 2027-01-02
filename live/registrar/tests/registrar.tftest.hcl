@@ -20,18 +20,10 @@ run "sets_each_domains_nameservers" {
 
   assert {
     condition = alltrue([
-      for domain in ["ncode.io", "nidentity.io"] :
+      for domain in ["ncode.io", "ncodegroup.com", "ncodegroup.net", "nidentity.io"] :
       porkbun_nameservers.this[domain].nameservers == tolist(["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"])
     ])
-    error_message = "ncode.io and nidentity.io must be delegated to the Cloudflare pair of NCode Group's account."
-  }
-
-  assert {
-    condition = alltrue([
-      for domain in ["ncodegroup.com", "ncodegroup.net"] :
-      porkbun_nameservers.this[domain].nameservers == tolist(["ns1.he.net", "ns2.he.net", "ns3.he.net", "ns4.he.net", "ns5.he.net"])
-    ])
-    error_message = "ncodegroup.com and ncodegroup.net must be delegated to Hurricane Electric's five nameservers."
+    error_message = "ncode.io, nidentity.io and the two mail domains must be delegated to the Cloudflare pair of NCode Group's account."
   }
 
   assert {
