@@ -1,6 +1,6 @@
 # 1020. The bastion's change token gets two more permissions for one apply of the Cloudflare root
 
-- **Status:** Accepted
+- **Status:** Superseded by 1021
 - **Date:** 2027-01-02
 - **Deciders:** NCode Group
 - **Amends:** 1014

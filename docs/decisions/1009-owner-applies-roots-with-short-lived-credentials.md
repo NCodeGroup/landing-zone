@@ -1,6 +1,6 @@
 # 1009. The owner applies the landing zone's roots by hand with short-lived credentials, and their state is encrypted
 
-- **Status:** Accepted (amended by 1011, 1013, 1014, 1016 and 1018)
+- **Status:** Accepted (amended by 1011, 1013, 1014, 1016, 1018 and 1021)
 - **Date:** 2026-12-31
 - **Deciders:** NCode Group
 

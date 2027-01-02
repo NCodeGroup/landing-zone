@@ -22,11 +22,11 @@ locals {
       }
     }
     "ncodegroup.com" = {
-      nameservers = ["ns1.he.net", "ns2.he.net", "ns3.he.net", "ns4.he.net", "ns5.he.net"]
+      nameservers = ["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"]
       ds_records  = {}
     }
     "ncodegroup.net" = {
-      nameservers = ["ns1.he.net", "ns2.he.net", "ns3.he.net", "ns4.he.net", "ns5.he.net"]
+      nameservers = ["elisa.ns.cloudflare.com", "plato.ns.cloudflare.com"]
       ds_records  = {}
     }
     "ncodeid.com" = {

@@ -10,10 +10,9 @@ The landing zone's root for NCode Group's mail zones at Cloudflare and the token
 The zones' records aren't here: the pipeline applies them from `live/mail`. The platform's zones are in
 `identity-platform`.
 
-This is a bootstrap root: it is applied from a shell on the bastion, whose change token the owner gives two more
-permissions for that apply ([ADR-1020](../../docs/decisions/1020-the-bastions-change-token-gets-two-more-permissions-for-one-apply.md)).
-The numbered steps are in the runbook's
-[section 12](../../docs/runbook.md#12-cloudflare-the-mail-zones-and-the-pipelines-tokens).
+This is a bootstrap root: it is applied from a shell, with a Cloudflare token the owner makes for the session
+([ADR-1021](../../docs/decisions/1021-the-cloudflare-root-applies-with-a-token-made-for-the-session.md)).
+The numbered steps are in the runbook's [section 12](../../docs/runbook.md#12-cloudflare-the-mail-zones-and-the-pipelines-tokens).
 
 <!-- BEGIN_TF_DOCS -->
 <!-- prettier-ignore-start -->

@@ -1,6 +1,6 @@
-# Credentials come from the environment: CLOUDFLARE_API_TOKEN holds the bastion's read token for a plan and its change
-# token for an apply (ADR-1020), and AWS_PROFILE names the owner's IAM Identity Center profile in the management account,
-# which reaches ncode-audit (ADR-1009 decision 4).
+# Credentials come from the environment: CLOUDFLARE_API_TOKEN holds the bastion's read token for a plan and a token
+# the owner makes for the session for an apply (ADR-1021), and AWS_PROFILE names the owner's IAM Identity Center profile
+# in the management account, which reaches ncode-audit (ADR-1009 decision 4).
 provider "cloudflare" {}
 
 provider "aws" {
