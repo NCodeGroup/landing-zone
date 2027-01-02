@@ -152,42 +152,87 @@ $regions = @([regex]::Match($workflowText, '(?m)^  REGION: (\S+)$').Groups[1].Va
     [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'Show-Plan.ps1')), "\`$Region = '([^']+)'").Groups[1].Value)
 Test-Case "build/Show-Plan.ps1's Region is the workflow's" ($regions[0] -and $regions[0] -ceq $regions[1])
 
-# What set-branding.sh asks of Microsoft Graph, from a curl that prints its arguments and its standard input.
+# What set-branding.sh asks of Microsoft Graph, from a curl that sends nothing: it logs each request on a line of its own,
+# and answers GET with FAKE_FOUND, DELETE with FAKE_LEFT and every other request with FAKE_EXIT.
 $work = Join-Path ([IO.Path]::GetTempPath()) "mail-root-$([guid]::NewGuid().ToString('N'))"
 $saved = $env:PATH, $env:GRAPH_TOKEN, $env:GRAPH_ORGANIZATION
+$standIn = @'
+#!/usr/bin/env bash
+method=GET fail='' out=/dev/null
+printf '%s|' "$@" >> "$FAKE_LOG"
+sed 's/^/stdin:/' >> "$FAKE_LOG"
+while (($#)); do
+  case $1 in
+    --request) method=$2; shift ;;
+    --fail-with-body) fail=yes ;;
+    --output) out=$2; shift ;;
+  esac
+  shift
+done
+if [[ -z $fail ]]; then
+  if [[ $method == GET ]]; then printf %s "$FAKE_FOUND"; else printf %s "$FAKE_LEFT"; fi
+elif [[ $FAKE_EXIT != 0 ]]; then
+  printf '{"error":{"code":"Refused","message":"hidden-value"}}' > "$out"
+  exit "$FAKE_EXIT"
+fi
+'@
+
+# Runs set-branding.sh, and returns its exit code, its output and the requests it made.
+function Invoke-Branding([string]$Property, [string]$Value, [string]$Found = '200', [string]$Left = '404', [string]$Exit = '0') {
+    $env:FAKE_LOG = Join-Path $work 'log'
+    $env:FAKE_FOUND, $env:FAKE_LEFT, $env:FAKE_EXIT = $Found, $Left, $Exit
+    Set-Content -LiteralPath $env:FAKE_LOG -Value $null -NoNewline
+    $output = bash (Join-Path $live 'mail/set-branding.sh') $Property $Value 2>&1
+    [pscustomobject]@{ Exit = $LASTEXITCODE; Output = "$output"; Requests = @(Get-Content -LiteralPath $env:FAKE_LOG) }
+}
+
+# True when the requests are the expected ones, in order, each given as what its line must contain.
+function Test-Request([string[]]$Requests, [string[][]]$Expected) {
+    if ($Requests.Count -ne $Expected.Count) { return $false }
+    for ($i = 0; $i -lt $Expected.Count; $i++) {
+        foreach ($part in $Expected[$i]) { if (-not $Requests[$i].Contains($part)) { return $false } }
+    }
+    $true
+}
+
 try {
     $null = New-Item -ItemType Directory -Path $work
     $curl = Join-Path $work 'curl'
-    Set-Content -LiteralPath $curl -NoNewline -Value "#!/usr/bin/env bash`nprintf 'arg:%s\n' `"`$@`"`nsed 's/^/stdin:/'`nexit `"`${FAKE_EXIT:-0}`"`n"
+    Set-Content -LiteralPath $curl -Value $standIn
     chmod +x $curl
     $env:PATH = "$work$([IO.Path]::PathSeparator)$env:PATH"
     if ((bash -c 'command -v curl') -cne $curl) { throw 'The stand-in curl is not the one bash finds, so the script would call Microsoft.' }
     $env:GRAPH_TOKEN = 'hidden-token'
     $env:GRAPH_ORGANIZATION = 'tenant'
-    $script = Join-Path $live 'mail/set-branding.sh'
-    $branding = 'arg:https://graph.microsoft.com/v1.0/organization/tenant/branding'
+    $url = '|https://graph.microsoft.com/v1.0/organization/tenant/branding'
+    $read = @('Accept-Language: 0', "$url|")
+    $make = @('--request|POST', '{"id":"en-US","backgroundColor":"#F7F7F4"}', "$url/localizations|")
+    $delete = @('--request|DELETE', "$url/localizations/en-US|")
+    $set = @('--request|PATCH', 'Accept-Language: 0', '{"backgroundColor":"#F7F7F4"}', "$url|")
 
-    $sent = @(bash $script backgroundColor '#F7F7F4')
-    Test-Case 'set-branding.sh sends the color to the default branding' ($LASTEXITCODE -eq 0 -and $sent -ccontains 'arg:PATCH' -and $sent -ccontains 'arg:Accept-Language: 0' -and $sent -ccontains 'arg:{"backgroundColor":"#F7F7F4"}' -and $sent -ccontains $branding)
-    foreach ($property in 'bannerLogo', 'squareLogo', 'favicon') {
-        $sent = @(bash $script $property 'a b.png')
-        Test-Case "set-branding.sh uploads $property as a PNG" ($LASTEXITCODE -eq 0 -and $sent -ccontains 'arg:PUT' -and $sent -ccontains 'arg:Content-Type: image/png' -and $sent -ccontains 'arg:@a b.png' -and $sent -ccontains "$branding/localizations/0/$property")
+    $run = Invoke-Branding backgroundColor '#F7F7F4' -Found 404
+    Test-Case 'set-branding.sh makes the branding of a tenant that has none, and leaves no localized one' ($run.Exit -eq 0 -and (Test-Request $run.Requests @($read, $make, $delete, $set)))
+    foreach ($left in '404', '204') {
+        $run = Invoke-Branding backgroundColor '#F7F7F4' -Left $left
+        Test-Case "set-branding.sh sets the color of a branding that exists, when the localized one gives $left" ($run.Exit -eq 0 -and (Test-Request $run.Requests @($read, $delete, $set)))
     }
-    Test-Case 'set-branding.sh gives curl the token on its standard input alone' ($sent -ccontains 'stdin:header = "Authorization: Bearer hidden-token"' -and -not ($sent -cmatch '^arg:.*hidden-token') -and $sent -ccontains 'arg:--fail')
+    Test-Case 'set-branding.sh changes nothing when it may not read the branding' ((Invoke-Branding backgroundColor '#F7F7F4' -Found 403).Exit -eq 1 -and @(Get-Content -LiteralPath $env:FAKE_LOG).Count -eq 1)
+    Test-Case "set-branding.sh fails when it can't delete the localized branding" ((Invoke-Branding backgroundColor '#F7F7F4' -Left 403).Exit -eq 1)
+    foreach ($property in 'bannerLogo', 'squareLogo', 'favicon') {
+        $run = Invoke-Branding $property 'a b.png'
+        Test-Case "set-branding.sh uploads $property as a PNG" ($run.Exit -eq 0 -and (Test-Request $run.Requests (, @('--request|PUT', 'Content-Type: image/png', '|@a b.png|', "$url/localizations/0/$property|"))))
+    }
+    Test-Case 'set-branding.sh gives curl the token on its standard input alone' ($run.Requests[0] -cmatch '^(?!.*hidden-token.*stdin:).*\|stdin:header = "Authorization: Bearer hidden-token"$')
 
-    $env:FAKE_EXIT = '22'
-    $null = bash $script favicon 'a.png'
-    Test-Case 'set-branding.sh fails when Microsoft refuses the request' ($LASTEXITCODE -eq 22)
-    $env:FAKE_EXIT = $null
-    $null = bash $script customCSS 'a.css' 2>&1
-    Test-Case 'set-branding.sh refuses a property it has no request for' ($LASTEXITCODE -eq 2)
+    $run = Invoke-Branding favicon 'a.png' -Exit 22
+    Test-Case "set-branding.sh fails when Microsoft refuses the request, and shows the error's code alone" ($run.Exit -eq 1 -and $run.Output -cmatch 'Refused' -and $run.Output -cnotmatch 'hidden')
+    Test-Case 'set-branding.sh refuses a property it has no request for' ((Invoke-Branding customCSS 'a.css').Exit -eq 2)
     $env:GRAPH_TOKEN = $null
-    $null = bash $script favicon 'a.png' 2>&1
-    Test-Case 'set-branding.sh fails without a token' ($LASTEXITCODE -ne 0)
+    Test-Case 'set-branding.sh fails without a token' ((Invoke-Branding favicon 'a.png').Exit -ne 0)
 }
 finally {
     $env:PATH, $env:GRAPH_TOKEN, $env:GRAPH_ORGANIZATION = $saved
-    $env:FAKE_EXIT = $null
+    $env:FAKE_LOG = $env:FAKE_FOUND = $env:FAKE_LEFT = $env:FAKE_EXIT = $null
     Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
 }
 
