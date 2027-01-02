@@ -108,6 +108,10 @@ jobs:
             '::endgroup::'
           }
 
+      # On the runner's own Node.js, with no packages.
+      - name: The sign-in page's images are the brand release's
+        run: node live/mail/branding/vendor-brand.mjs --lock live/mail/branding/brand.lock.json --check
+
       - name: Generated docs are current
         run: |
           if [ -d live ]; then

@@ -1,0 +1,21 @@
+{
+  "version": "0.32.0",
+  "files": {
+    "ncode-entra-banner-blue.png": {
+      "source": "logo/ncode/entra/ncode-entra-banner-blue.png",
+      "sha256": "128ce05320a7ba80c1c84f291fd6a33968d69db78ccc324d9157d4db611a9d4a"
+    },
+    "ncode-entra-square-tile-blue.png": {
+      "source": "logo/ncode/entra/ncode-entra-square-tile-blue.png",
+      "sha256": "f4a68c421bce1f78b8d8dcd1ff816e92d4374693fc816055184254b9d36b4d1e"
+    },
+    "ncode-entra-favicon.png": {
+      "source": "logo/ncode/entra/ncode-entra-favicon.png",
+      "sha256": "98e4c1c8a7f9e0552d39ae003d8c3a58d7cb5591b6bb9a4268fbc85f52dad2d0"
+    },
+    "vendor-brand.mjs": {
+      "source": "vendoring/vendor-brand.mjs",
+      "sha256": "5a3633cc7d697a4d85f4c7cb788a9d6152a1b22242557b796386307afe71f502"
+    }
+  }
+}

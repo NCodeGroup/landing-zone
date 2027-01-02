@@ -55,6 +55,26 @@ run "sets_each_domains_mail_records" {
   }
 }
 
+run "brands_the_sign_in_page" {
+  command = plan
+
+  assert {
+    condition     = terraform_data.branding_color.triggers_replace == "#F7F7F4"
+    error_message = "The sign-in page's background must be the brand's surface color."
+  }
+
+  assert {
+    condition = { for property, image in terraform_data.branding_image : property => image.triggers_replace } == {
+      for property, file in {
+        bannerLogo = "ncode-entra-banner-blue.png"
+        squareLogo = "ncode-entra-square-tile-blue.png"
+        favicon    = "ncode-entra-favicon.png"
+      } : property => jsondecode(file("./branding/brand.lock.json")).files[file].sha256
+    }
+    error_message = "Each image must be the one branding/brand.lock.json pins from the brand's release."
+  }
+}
+
 run "rejects_a_malformed_audit_account_id" {
   command = plan
 

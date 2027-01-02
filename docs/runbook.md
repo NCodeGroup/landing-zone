@@ -1043,9 +1043,10 @@ sets who administers it and what its users and guests may do
     Untick it again, and continue.
     - Who: the owner.
     - Check: the page lists the domain as healthy.
-12. **Turn DKIM on** once section 13 has published the two records and Microsoft the keys they point to, which can take 48
-    hours. In the Microsoft Defender portal, under *Email authentication settings*, *DKIM*, choose the domain and have it
-    sign messages.
+12. **Turn DKIM on** once section 13 has published the two records. In the Microsoft Defender portal, under *Email
+    authentication settings*, *DKIM*, choose the domain and have it sign messages. Microsoft makes the keys that the
+    records point to only at the first try, which it refuses by showing the two records again. Close that, and try again
+    once the check below prints a key.
     - Who: the owner.
     - Check: `nslookup -type=TXT selector1._domainkey.<domain> 1.1.1.1` prints a key, and the headers of a message sent to an
       outside mailbox say `dkim=pass` for the domain.
@@ -1196,14 +1197,15 @@ of *Edit*, set `$env:CLOUDFLARE_API_TOKEN` to it for step 2, and delete it with 
 ## 13. The Mail Pipeline
 
 [`mail.yml`](../.github/workflows/mail.yml) applies [`live/mail`](../live/mail/README.md), the DNS records of NCode Group's
-mail domains ([ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md),
+mail domains and the branding of its Microsoft tenant's sign-in page
+([ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md),
 [ADR-1019](decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md)). Sections 11 and 12
 come first: they make its environments, identities and tokens.
 
-1. **Change the records** in `live/mail`, in a pull request. Once it merges, the pipeline's `plan` job runs by itself. To
-   plan without a change, choose *Run workflow* on `main` on the workflow's page.
+1. **Change the records or the branding** in `live/mail`, in a pull request. Once it merges, the pipeline's `plan` job
+   runs by itself. To plan without a change, choose *Run workflow* on `main` on the workflow's page.
    - Who: anyone who can open a pull request, and the owner merges it.
-   - Check: the run's summary lists each record it would change, and the job `apply` waits. When nothing would change, it
+   - Check: the run's summary lists each resource it would change, and the job `apply` waits. When nothing would change, it
      is skipped.
 2. **Read the whole plan,** from the same file the apply uses. In a PowerShell at the clone's root, on `main`:
 
@@ -1218,7 +1220,8 @@ come first: they make its environments, identities and tokens.
 3. **Approve the run** on its page: *Review deployments*, the environment `mail`, *Approve and deploy*. Choose *Reject*
    when the plan is wrong. Never approve an older run while a newer one waits: reject the older one.
    - Who: the owner. An agent never approves a run.
-   - Check: the job `apply` passes, and `nslookup -type=MX <domain> 1.1.1.1` prints the record.
+   - Check: the job `apply` passes, and `nslookup -type=MX <domain> 1.1.1.1` prints the record. After a change to the
+     branding, `https://login.microsoftonline.com/?whr=ncodegroup.com` in a private window shows it.
 4. **When a plan is too old:** its file is deleted after a day, and OpenTofu refuses it once the state has changed. Choose
    *Re-run all jobs*, and start again at step 2.
    - Who: the owner.
@@ -1228,7 +1231,11 @@ come first: they make its environments, identities and tokens.
    - Who: the owner.
    - Check: the next run finds no changes.
 
+The daily run doesn't read the branding, so it misses a change made by hand under *Company Branding* in the Microsoft
+Entra admin center ([ADR-1023](decisions/1023-the-mail-pipeline-uploads-the-sign-in-pages-images-with-curl.md)).
+
 ### Rollback
 
-- Revert the pull request, and apply the revert with steps 1 to 3.
+- Revert the pull request, and apply the revert with steps 1 to 3. A revert that takes an image out of `live/mail` leaves
+  it on the sign-in page: remove it under *Company Branding* in the Microsoft Entra admin center.
 - To stop the pipeline, disable the workflow on its page, or do section 11's rollback.

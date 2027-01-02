@@ -9,7 +9,9 @@
 # method or `enforced = true`; when the backend or the key provider names another bucket or key alias than live/bootstrap
 # creates; or when the backend's key isn't mail's own. It also reads .github/workflows/mail.yml, and fails when a pull
 # request can start the pipeline, when the apply could start without the owner's approval or make a plan of its own, when
-# the plan's values reach the public log, or when the plan file is kept longer than a day. It needs jq and sed.
+# the plan's values reach the public log, when a job other than the apply signs in to Microsoft, or when the plan file is
+# kept longer than a day. Last, it runs live/mail/set-branding.sh with a curl of its own that sends nothing. It needs
+# bash, jq and sed.
 [CmdletBinding()]
 param()
 
@@ -101,6 +103,7 @@ function Get-WorkflowFault([string]$Text) {
         'the apply job waits in mail, and no scheduled run reaches it' = $applyJob -match '(?m)^    environment: mail$' -and $applyJob -match "(?m)^    if: github\.event_name != 'schedule' && "
         'the apply job applies the downloaded plan and makes none'  = $applyJob -match 'tofu apply [^|\n]* mail\.tfplan ' -and $applyJob -match 'name: tfplan-mail' -and $applyJob -notmatch 'tofu plan|auto-approve'
         "the plan job sends OpenTofu's own output nowhere"          = $planJob -match 'tofu plan [^\n]* > /dev/null '
+        'the apply job alone signs in to Microsoft'                 = $applyJob -match 'entra-client-id:' -and $planJob -notmatch 'entra-client-id:'
         'the artifact is kept for one day'                          = $planJob -match '(?m)^          retention-days: 1$'
     }
     $rules.Keys.Where({ -not $rules[$_] })
@@ -117,6 +120,7 @@ foreach ($change in @(
         @('the apply job applies the downloaded plan and makes none', 'tofu apply -no-color', "tofu plan -out=mail.tfplan`n          tofu apply -no-color"),
         @('the apply job applies the downloaded plan and makes none', ' mail.tfplan | sed', ' -auto-approve | sed'),
         @("the plan job sends OpenTofu's own output nowhere", ' > /dev/null', ''),
+        @('the apply job alone signs in to Microsoft', 'job: mail-plan', "job: mail-plan`n          entra-client-id: x"),
         @('the artifact is kept for one day', 'retention-days: 1', 'retention-days: 5'))) {
     $rule, $from, $to = $change
     $broken = $workflowText.Replace($from, $to)
@@ -147,6 +151,44 @@ Test-Case "the apply's log shows its progress, and no resource ID or output" ($s
 $regions = @([regex]::Match($workflowText, '(?m)^  REGION: (\S+)$').Groups[1].Value
     [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'Show-Plan.ps1')), "\`$Region = '([^']+)'").Groups[1].Value)
 Test-Case "build/Show-Plan.ps1's Region is the workflow's" ($regions[0] -and $regions[0] -ceq $regions[1])
+
+# What set-branding.sh asks of Microsoft Graph, from a curl that prints its arguments and its standard input.
+$work = Join-Path ([IO.Path]::GetTempPath()) "mail-root-$([guid]::NewGuid().ToString('N'))"
+$saved = $env:PATH, $env:GRAPH_TOKEN, $env:GRAPH_ORGANIZATION
+try {
+    $null = New-Item -ItemType Directory -Path $work
+    $curl = Join-Path $work 'curl'
+    Set-Content -LiteralPath $curl -NoNewline -Value "#!/usr/bin/env bash`nprintf 'arg:%s\n' `"`$@`"`nsed 's/^/stdin:/'`nexit `"`${FAKE_EXIT:-0}`"`n"
+    chmod +x $curl
+    $env:PATH = "$work$([IO.Path]::PathSeparator)$env:PATH"
+    $env:GRAPH_TOKEN = 'hidden-token'
+    $env:GRAPH_ORGANIZATION = 'tenant'
+    $script = Join-Path $live 'mail/set-branding.sh'
+    $branding = 'arg:https://graph.microsoft.com/v1.0/organization/tenant/branding'
+
+    $sent = @(bash $script backgroundColor '#F7F7F4')
+    Test-Case 'set-branding.sh sends the color to the default branding' ($LASTEXITCODE -eq 0 -and $sent -ccontains 'arg:PATCH' -and $sent -ccontains 'arg:Accept-Language: 0' -and $sent -ccontains 'arg:{"backgroundColor":"#F7F7F4"}' -and $sent -ccontains $branding)
+    foreach ($property in 'bannerLogo', 'squareLogo', 'favicon') {
+        $sent = @(bash $script $property 'a b.png')
+        Test-Case "set-branding.sh uploads $property as a PNG" ($LASTEXITCODE -eq 0 -and $sent -ccontains 'arg:PUT' -and $sent -ccontains 'arg:Content-Type: image/png' -and $sent -ccontains 'arg:@a b.png' -and $sent -ccontains "$branding/localizations/0/$property")
+    }
+    Test-Case 'set-branding.sh gives curl the token on its standard input alone' ($sent -ccontains 'stdin:header = "Authorization: Bearer hidden-token"' -and -not ($sent -cmatch '^arg:.*hidden-token') -and $sent -ccontains 'arg:--fail')
+
+    $env:FAKE_EXIT = '22'
+    $null = bash $script favicon 'a.png'
+    Test-Case 'set-branding.sh fails when Microsoft refuses the request' ($LASTEXITCODE -eq 22)
+    $env:FAKE_EXIT = $null
+    $null = bash $script customCSS 'a.css' 2>&1
+    Test-Case 'set-branding.sh refuses a property it has no request for' ($LASTEXITCODE -eq 2)
+    $env:GRAPH_TOKEN = $null
+    $null = bash $script favicon 'a.png' 2>&1
+    Test-Case 'set-branding.sh fails without a token' ($LASTEXITCODE -ne 0)
+}
+finally {
+    $env:PATH, $env:GRAPH_TOKEN, $env:GRAPH_ORGANIZATION = $saved
+    $env:FAKE_EXIT = $null
+    Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
+}
 
 if ($failures -gt 0) {
     Write-Host "$failures test(s) failed."
