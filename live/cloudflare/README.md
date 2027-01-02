@@ -11,8 +11,8 @@ The zones' records aren't here: the pipeline applies them from `live/mail`. The 
 `identity-platform`.
 
 This is a bootstrap root: it is applied from a shell, with a Cloudflare token the owner makes for the session
-([ADR-1021](../../docs/decisions/1021-the-cloudflare-root-applies-with-a-token-made-for-the-session.md)). The numbered steps are in the runbook's
-[section 12](../../docs/runbook.md#12-cloudflare-the-mail-zones-and-the-pipelines-tokens).
+([ADR-1021](../../docs/decisions/1021-the-cloudflare-root-applies-with-a-token-made-for-the-session.md)).
+The numbered steps are in the runbook's [section 12](../../docs/runbook.md#12-cloudflare-the-mail-zones-and-the-pipelines-tokens).
 
 <!-- BEGIN_TF_DOCS -->
 <!-- prettier-ignore-start -->

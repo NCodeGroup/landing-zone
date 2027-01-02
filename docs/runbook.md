@@ -1084,7 +1084,8 @@ bootstrap. These steps make those of `live/mail`, the only one so far
 [`live/cloudflare`](../live/cloudflare/README.md) holds the zones of NCode Group's mail domains, and makes the token each
 job of the mail pipeline uses ([ADR-1019](decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md)
 decision 6). Section 11 comes first, since its roles alone may read the tokens. On the bastion, step 2
-uses the read token of section 3's step 12. On another machine, make step 3's token first, and use it for the plan too.
+uses the read token of section 3's step 12. On another machine, first make a token as step 3 says, but with *Read* in place
+of *Edit*, set `$env:CLOUDFLARE_API_TOKEN` to it for step 2, and delete it with step 5's.
 
 1. **The shell.** Open a new PowerShell in the clone's `live/cloudflare` folder:
 
@@ -1109,7 +1110,8 @@ uses the read token of section 3's step 12. On another machine, make step 3's to
    [*API Tokens*](https://dash.cloudflare.com/profile/api-tokens), choose *Create Custom Token*. The account's own tokens
    can't hold the first of these permissions, each *Edit*: the account permission *Account API Tokens*, and the zone
    permissions *Zone*, *Zone Settings* and *DNS*. Name it `ncode-bootstrap-<date>`, limit its account resources to NCode
-   Group and its zone resources to all zones from that account, and let it expire within two days.
+   Group and its zone resources to all zones from that account, limit its client IP addresses to the public IPv4 and IPv6
+   addresses the apply runs from, and let it expire the next day.
    - Who: the owner.
    - Check: the profile's *API Tokens* lists it with that expiry date.
 4. **Apply** the reviewed plan with that token:
@@ -1123,6 +1125,13 @@ uses the read token of section 3's step 12. On another machine, make step 3's to
 
    Cloudflare can refuse a second pending zone (error 1118, seen 2027-01-01): then do step 6 for the zone it made, and
    start again at step 2.
+   When an agent runs the apply, enter the token in a zsh terminal instead, which keeps it in a file in memory. The agent
+   reads it from there and deletes the file after the apply:
+
+   ```zsh
+   read -rs 'T?Token: '; (umask 077; printf %s "$T" >| /dev/shm/cf-bootstrap-token); unset T
+   ```
+
    - Who: as step 1, once the owner approves the plan and has entered the token.
    - Check: a `tofu plan` after the apply reports no changes.
 5. **Delete the token** under your profile's *API Tokens*, whether the apply succeeded or not.
