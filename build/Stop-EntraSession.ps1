@@ -25,9 +25,9 @@ if (-not (Get-Variable entraToken -ErrorAction Ignore)) {
     throw 'This shell holds no session. Dot-source build/Start-EntraSession.ps1 first, which signs in, then run this again.'
 }
 
-# The sign-in's token lasts about an hour, less than the session's app.
+# The sign-in's token expires before the session's app does.
 try {
-    $entraToken = Invoke-RestMethod -Method POST -Uri "$entraLogin/token" -Body @{
+    $entraToken = Invoke-RestMethod -Method POST -Uri "$entraLogin/token" -TimeoutSec $entraTimeout -Body @{
         grant_type    = 'refresh_token'
         client_id     = $entraTools
         refresh_token = $entraToken.refresh_token

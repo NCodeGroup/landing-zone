@@ -39,6 +39,7 @@ function Reset-Tenant {
         FailOn  = ''
         Undead  = $false
         Missing = ''
+        Lasts   = 900
     }
     foreach ($name in $credentials) { Remove-Item "Env:$name" -ErrorAction Ignore }
     Remove-Variable entraToken -Scope Script -ErrorAction Ignore
@@ -51,7 +52,8 @@ function New-Token([string]$Name) {
     [pscustomobject]@{ access_token = $Name; refresh_token = 'renew' }
 }
 
-function Invoke-RestMethod([string]$Method, [string]$Uri, $Body, [hashtable]$Headers, [string]$ContentType, [switch]$SkipHttpErrorCheck) {
+function Invoke-RestMethod([string]$Method, [string]$Uri, $Body, [hashtable]$Headers, [string]$ContentType, [int]$TimeoutSec, [switch]$SkipHttpErrorCheck) {
+    if ($TimeoutSec -le 0) { throw "no timeout: $Uri" }
     $call = "$Method $($Uri -replace '^https://(graph\.microsoft\.com/v1\.0|login\.microsoftonline\.com/ncodegroup\.onmicrosoft\.com)/', '')"
     if ($script:tenant.FailOn -and $call -match $script:tenant.FailOn) { throw "refused: $call" }
     if ($Uri -like 'https://graph.microsoft.com/*') {
@@ -62,14 +64,18 @@ function Invoke-RestMethod([string]$Method, [string]$Uri, $Body, [hashtable]$Hea
         }
     }
     switch -Regex ($call) {
-        '^POST oauth2/v2\.0/devicecode$' { return [pscustomobject]@{ verification_uri = 'https://example.test'; user_code = 'CODE'; device_code = 'device'; expires_in = 900; interval = 5 } }
+        '^POST oauth2/v2\.0/devicecode$' { return [pscustomobject]@{ verification_uri = 'https://example.test'; user_code = 'CODE'; device_code = 'device'; expires_in = $script:tenant.Lasts; interval = 5 } }
         '^POST oauth2/v2\.0/token$' {
             if ($Body.grant_type -eq 'refresh_token') {
                 if ($Body.refresh_token -ne 'renew') { throw 'wrong refresh token' }
                 return New-Token 'renewed'
             }
             if ($Body.device_code -ne 'device' -or -not $SkipHttpErrorCheck) { throw 'wrong token request' }
-            if ($script:tenant.Answers.Count -gt 0) { return [pscustomobject]@{ error = $script:tenant.Answers.Dequeue() } }
+            if ($script:tenant.Answers.Count -gt 0) {
+                $answer = $script:tenant.Answers.Dequeue()
+                if ($answer -eq 'no network') { throw $answer }
+                return [pscustomobject]@{ error = $answer }
+            }
             return New-Token 'first'
         }
         '^GET v2\.0/\.well-known/openid-configuration$' { return [pscustomobject]@{ issuer = 'https://login.microsoftonline.com/tenant/v2.0' } }
@@ -129,6 +135,17 @@ $tenant.Answers = [System.Collections.Generic.Queue[string]]@('authorization_pen
 $message = ''
 try { . (Join-Path $build 'Start-EntraSession.ps1') 6> $null } catch { $message = "$_" }
 Test-Case 'a refused sign-in says why and makes no app' ($message -eq 'Microsoft refused the sign-in: authorization_declined' -and $tenant.Apps.Count -eq 0 -and (Test-Clean))
+
+Reset-Tenant
+$tenant.Lasts = 0
+$message = ''
+try { . (Join-Path $build 'Start-EntraSession.ps1') 6> $null } catch { $message = "$_" }
+Test-Case 'a code that expires says so and makes no app' ($message -match '^The code expired' -and $tenant.Apps.Count -eq 0 -and (Test-Clean))
+
+Reset-Tenant
+$tenant.Answers = [System.Collections.Generic.Queue[string]]@('no network', 'authorization_pending')
+. (Join-Path $build 'Start-EntraSession.ps1') 6> $null
+Test-Case 'a sign-in outlasts a failed request' ($env:ARM_CLIENT_ID -eq 'client-1' -and $tenant.Waits.Count -eq 3)
 
 Reset-Tenant
 $tenant.FailOn = 'appRoleAssignments'

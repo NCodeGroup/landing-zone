@@ -989,7 +989,8 @@ sets who administers it and what its users and guests may do
    - Who: as step 3, and the owner reviews the plan before the apply.
    - Check: the first plan adds the emergency administrator, its role and the two policies, and changes or destroys nothing;
      a later one changes only what its pull request changed. A `tofu plan` after the apply reports no changes.
-5. **End the session,** also after a failure:
+5. **End the session,** also after a failure. Only the shell that signed in can end it: when that shell is gone, do step 3
+   again in a new one, then this step, which deletes the apps of both:
 
    ```powershell
    Remove-Item entra.tfplan -ErrorAction Ignore
