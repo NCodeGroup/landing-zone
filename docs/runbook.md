@@ -1031,16 +1031,8 @@ A pipeline applies each root outside bootstrap, once the owner has reviewed its 
 bootstrap. These steps make those of `live/mail`, the only one so far
 ([ADR-1019](decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md)).
 
-1. **AWS:** apply `live/bootstrap` as section 1's step 12 says.
-   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
-   - Check: the plan adds GitHub's identity provider and, for each pipeline, two roles and their policies, and changes or
-     destroys nothing. `tofu output pipeline_role_arns` prints a role for `mail-plan` and one for `mail-apply`.
-2. **Microsoft:** apply `live/entra` as section 10's steps 3 to 5 say.
-   - Who: as step 1.
-   - Check: the plan adds two apps, and each one's service principal, GitHub credential and permission, and changes or
-     destroys nothing. `tofu output pipeline_client_ids` prints an ID for each.
-3. **The GitHub environments,** in a PowerShell signed in to GitHub with `gh`. The role's ARN holds an account ID, so it
-   is a secret, which GitHub masks in the public log:
+1. **The GitHub environments,** before anything trusts them: GitHub makes an environment without protection when a
+   workflow names one that doesn't exist. In a PowerShell signed in to GitHub with `gh`:
 
    ```powershell
    $repository = 'repos/NCodeGroup/landing-zone'
@@ -1053,18 +1045,101 @@ bootstrap. These steps make those of `live/mail`, the only one so far
      }
      ConvertTo-Json $settings -Depth 5 | gh api -X PUT "$repository/environments/$name" --input -
      gh api -X POST "$repository/environments/$name/deployment-branch-policies" -f name=main
+   }
+   ```
+
+   - Who: the owner, or an agent the owner asks in that session.
+   - Check: `gh api "$repository/environments" --jq '.environments[] | {name, can_admins_bypass, protection_rules}'` shows a
+     required reviewer on `mail` alone, no bypass for administrators on either, and both limited to the branch `main`.
+2. **AWS:** apply `live/bootstrap` as section 1's step 12 says.
+   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
+   - Check: the plan adds GitHub's identity provider and, for each pipeline, two roles and their policies, and changes or
+     destroys nothing. `tofu output pipeline_role_arns` prints a role for `mail-plan` and one for `mail-apply`.
+3. **Microsoft:** apply `live/entra` as section 10's steps 3 to 5 say.
+   - Who: as step 2.
+   - Check: the plan adds two apps, and each one's service principal, GitHub credential and permission, and changes or
+     destroys nothing. `tofu output pipeline_client_ids` prints an ID for each.
+4. **Name the identities** in the environments. The role's ARN holds an account ID, so it is a secret, which GitHub masks
+   in the public log:
+
+   ```powershell
+   foreach ($name in 'mail-plan', 'mail') {
      gh secret set AWS_ROLE_ARN --env $name --repo NCodeGroup/landing-zone
      gh variable set ENTRA_CLIENT_ID --env $name --repo NCodeGroup/landing-zone
    }
    ```
 
-   Answer each prompt with step 1's and step 2's output: `mail-plan`'s for the first environment, and `mail-apply`'s for
+   Answer each prompt with step 2's and step 3's output: `mail-plan`'s for the first environment, and `mail-apply`'s for
    the second.
-   - Who: as step 1.
-   - Check: `gh api "$repository/environments" --jq '.environments[] | {name, can_admins_bypass, protection_rules}'` shows a
-     required reviewer on `mail` alone, no bypass for administrators on either, and both limited to the branch `main`.
+   - Who: as step 2.
+   - Check: `gh secret list --env <name>` and `gh variable list --env <name>` list one each, for both environments.
 
 ### Rollback
 
 - To stop a pipeline at once, delete its two GitHub environments: nothing else can then assume its roles or sign in as its
   apps. A pull request that takes the pipeline out of both roots removes the identities.
+
+## 12. Cloudflare: the Mail Zones and the Pipeline's Tokens
+
+[`live/cloudflare`](../live/cloudflare/README.md) holds the zones of NCode Group's mail domains, and makes the token each
+job of the mail pipeline uses ([ADR-1019](decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md)
+decision 6). Section 11 comes first, since its roles alone may read the tokens. These steps run on the bastion, with the
+tokens of section 3's step 12. On another machine, set `$env:CLOUDFLARE_API_TOKEN` to a token made for the session, with
+the permissions of both steps 2 and 3, and delete it afterwards.
+
+1. **The shell.** Open a new PowerShell in the clone's `live/cloudflare` folder:
+
+   ```powershell
+   $env:AWS_PROFILE = 'ncode-mgmt-admin'
+   aws sso login --use-device-code
+   $env:TF_VAR_aws_region = Read-Host 'Region'
+   $env:TF_VAR_audit_account_id = Read-Host 'Audit account ID'
+   $env:TF_VAR_cloudflare_account_id = Read-Host 'Cloudflare account ID'
+   tofu init
+   ```
+
+   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
+   - Check: `tofu init` reports that OpenTofu has been successfully initialized.
+2. **Plan and review,** with the read token, which `tofu` loads by itself: `tofu plan -out cloudflare.tfplan`.
+   - Who: as step 1, and the owner reviews the plan.
+   - Check: the first plan adds the zones, their DNSSEC, the rotation date, two tokens and two parameters, and changes or
+     destroys nothing.
+3. **Lend the change token two permissions**
+   ([ADR-1020](decisions/1020-the-bastions-change-token-gets-two-more-permissions-for-one-apply.md)). In NCode Group's
+   Cloudflare account, under *Manage Account*, *Account API Tokens*, edit `ncode-bastion-change` and add *Write*, which the
+   page may call *Edit*, on the zone permission *Zone* and the account permission *Account API Tokens*. Don't roll it:
+   that changes its value.
+   - Who: the owner.
+   - Check: the token's summary lists both.
+4. **Apply** the reviewed plan with the change token:
+
+   ```powershell
+   $file = Join-Path $HOME '.config/ncode/change/cloudflare.env'
+   $env:CLOUDFLARE_API_TOKEN = (Get-Content -Raw -LiteralPath $file | ConvertFrom-StringData).CLOUDFLARE_API_TOKEN.Trim("'")
+   tofu apply cloudflare.tfplan
+   Remove-Item Env:CLOUDFLARE_API_TOKEN
+   Remove-Item cloudflare.tfplan
+   ```
+
+   Cloudflare can refuse a second pending zone (error 1118, seen 2027-01-01): then do step 5, do step 6 for the zone it
+   made, and start again at step 2.
+   - Who: as step 1, once the owner approves the plan.
+   - Check: a `tofu plan` after the apply reports no changes.
+5. **Take the two permissions back** from `ncode-bastion-change`, whether the apply succeeded or not.
+   - Who: the owner.
+   - Check: the token's summary lists neither, and *Account API Tokens* lists no token but the bastion's two, the
+     pipeline's two and the platform's. Delete any other one at once, and read the account's *Audit Log* for what it did.
+6. **Delegate the domains.** Put each zone's `nameservers` output into `local.domains` in `live/registrar/main.tf`, in a
+   pull request, and apply it as section 8's step 6 says. Once the zone is active, do the same with its `ds_records`
+   output. The mail pipeline applies the zones' records first, or the domains answer with none.
+   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
+   - Check: `nslookup -type=NS <domain> 1.1.1.1` and `nslookup -type=DS <domain> 1.1.1.1` print the two outputs.
+7. **Renew the pipeline's tokens** in the 30 days before the date the output `pipeline_tokens_expire_on` names: do steps 1
+   to 5 again.
+   - Who: as steps 1 to 5.
+   - Check: the plan replaces the rotation date and both tokens, and changes both parameters and nothing else.
+
+### Rollback
+
+- `prevent_destroy` keeps an apply from deleting a zone. Until step 6, nothing points at the zones.
+- To stop a token at once, delete it under *Account API Tokens*. The next apply makes a new one.
