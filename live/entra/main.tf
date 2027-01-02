@@ -93,6 +93,27 @@ data "msgraph_resource" "domain_verification" {
   }
 }
 
+# Runs once for each domain, and fails until live/mail publishes the domain's record and no other tenant holds the domain.
+resource "msgraph_resource_action" "domain_verification" {
+  for_each = local.mail_domains
+
+  resource_url = "domains/${msgraph_resource.domain[each.key].id}"
+  action       = "verify"
+  method       = "POST"
+}
+
+resource "msgraph_update_resource" "domain_services" {
+  for_each = local.mail_domains
+
+  url = "domains/${msgraph_resource.domain[each.key].id}"
+  body = {
+    supportedServices = ["Email"]
+  }
+
+  # Microsoft updates only a verified domain.
+  depends_on = [msgraph_resource_action.domain_verification]
+}
+
 # What each pipeline's GitHub environment signs in to the tenant as, with no stored credential. None gets a permission
 # over domains, mailboxes, users or apps: those can grant access (ADR-1019).
 locals {
