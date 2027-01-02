@@ -14,7 +14,7 @@ requirements.
 | [`live/registrar`](../live/registrar/README.md) | The root of NCode Group's domains at Porkbun, the registrar: each domain's nameservers and DS records, set through Porkbun's API with a key limited to the `domains` permission |
 | [`live/entra`](../live/entra/README.md) | The root for access to NCode Group's Microsoft 365 tenant: its emergency administrator, its passkey policy, what its users and guests may do, its mail domains, and the app each pipeline signs in as |
 | [`live/cloudflare`](../live/cloudflare/README.md) | The root of NCode Group's mail zones at Cloudflare, and of the token each job of the mail pipeline manages their records with |
-| [`live/mail`](../live/mail/README.md) | The root of the mail domains' DNS records, which the workflow [`mail.yml`](../.github/workflows/mail.yml) applies once the owner approves its plan |
+| [`live/mail`](../live/mail/README.md) | The root of the mail domains' DNS records and of the branding of the Microsoft tenant's sign-in page, which the workflow [`mail.yml`](../.github/workflows/mail.yml) applies once the owner approves its plan |
 | [runbook.md](runbook.md) | The numbered manual steps: the roots' applies, and what no vendor's API does, each with who does it and how to check it |
 | `build/` and the `validate` workflow | The checks of every root under `live/`: format, enforced encryption, init, validate, tests with mocked providers, generated docs and the configuration scan |
 

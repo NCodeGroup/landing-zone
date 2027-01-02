@@ -1,7 +1,8 @@
 name: Pipeline credentials
 description: >-
   Signs in to the audit account as the job's own role with its OIDC token, for one hour, and reads the job's Cloudflare
-  token from Parameter Store. Later steps of the job get both, and the audit account's ID, from the environment.
+  token from Parameter Store. Given entra-client-id, it also signs in to NCode Group's Microsoft tenant as that app.
+  Later steps of the job get each credential, and the audit account's ID, from the environment.
 
 inputs:
   role-arn:
@@ -13,6 +14,10 @@ inputs:
   job:
     description: The name live/bootstrap gives the job, such as mail-plan, which its parameters' path holds.
     required: true
+  entra-client-id:
+    description: The client ID of the app live/entra gives the job, for a job that calls Microsoft Graph.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -52,4 +57,31 @@ runs:
           echo "CLOUDFLARE_API_TOKEN=${cloudflare}"
           echo "TF_VAR_audit_account_id=${account}"
           echo "TF_VAR_aws_region=${AWS_REGION}"
+        } >> "${GITHUB_ENV}"
+
+    - name: Sign in to the Microsoft tenant as the job's app
+      if: inputs.entra-client-id != ''
+      shell: bash
+      env:
+        CLIENT_ID: ${{ inputs.entra-client-id }}
+        TENANT: ncodegroup.onmicrosoft.com
+      run: |
+        set -euo pipefail
+        login="https://login.microsoftonline.com/${TENANT}"
+        organization=$(curl -sSf --max-time 30 --retry 3 --retry-all-errors "${login}/v2.0/.well-known/openid-configuration" \
+          | jq -er '.issuer | split("/")[3]')
+        echo "::add-mask::${organization}"
+        oidc=$(curl -sSf --max-time 30 --retry 3 --retry-all-errors -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api%3A%2F%2FAzureADTokenExchange" | jq -er .value)
+        echo "::add-mask::${oidc}"
+        graph=$(printf '%s' "${oidc}" | curl -sSf --max-time 30 "${login}/oauth2/v2.0/token" \
+          --data-urlencode "client_id=${CLIENT_ID}" \
+          --data-urlencode 'grant_type=client_credentials' \
+          --data-urlencode 'scope=https://graph.microsoft.com/.default' \
+          --data-urlencode 'client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer' \
+          --data-urlencode 'client_assertion@-' | jq -er .access_token)
+        echo "::add-mask::${graph}"
+        {
+          echo "GRAPH_TOKEN=${graph}"
+          echo "GRAPH_ORGANIZATION=${organization}"
         } >> "${GITHUB_ENV}"

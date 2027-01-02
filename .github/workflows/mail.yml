@@ -11,7 +11,7 @@ on:
       - .github/workflows/mail.yml
       - .github/actions/pipeline-credentials/**
       - .opentofu-version
-  # Each day's run only plans, and fails when the live records differ from main.
+  # Each day's run only plans, and fails when the live records differ from main. It doesn't read the branding (ADR-1023).
   schedule:
     - cron: "23 9 * * *"
   workflow_dispatch:
@@ -131,6 +131,7 @@ jobs:
           role-arn: ${{ secrets.AWS_ROLE_ARN }}
           region: ${{ env.REGION }}
           job: mail-apply
+          entra-client-id: ${{ vars.ENTRA_CLIENT_ID }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

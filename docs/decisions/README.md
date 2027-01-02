@@ -94,3 +94,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1020](./1020-the-bastions-change-token-gets-two-more-permissions-for-one-apply.md) | The bastion's change token gets two more permissions for one apply of the Cloudflare root | Superseded by 1021 (amends 1014) |
 | [1021](./1021-the-cloudflare-root-applies-with-a-token-made-for-the-session.md) | The Cloudflare root applies with a token the owner makes for the session under their own profile | Accepted (supersedes 1020; amends 1009 and 1014) |
 | [1022](./1022-the-tenants-owner-signs-in-with-the-address-people-write-to.md) | The Microsoft tenant's owner signs in with the address people write to, and the emergency administrator doesn't | Accepted (amends 1017) |
+| [1023](./1023-the-mail-pipeline-uploads-the-sign-in-pages-images-with-curl.md) | The mail pipeline uploads the sign-in page's images with curl | Accepted |

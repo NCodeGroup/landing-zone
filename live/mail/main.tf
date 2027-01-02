@@ -47,3 +47,48 @@ resource "cloudflare_dns_record" "mail" {
   proxied  = false
   comment  = "NCodeGroup/landing-zone/live/mail"
 }
+
+# The branding of the tenant's sign-in page. The images are a brand release's own, which branding/brand.lock.json pins.
+locals {
+  branding_color = "#F7F7F4"
+
+  branding_images = {
+    bannerLogo = "ncode-entra-banner-blue.png"
+    squareLogo = "ncode-entra-square-tile-blue.png"
+    favicon    = "ncode-entra-favicon.png"
+  }
+}
+
+# No provider uploads an image to Microsoft Graph, so set-branding.sh does, in the apply alone (ADR-1023). The apply job
+# sets its GRAPH_TOKEN and GRAPH_ORGANIZATION.
+resource "terraform_data" "branding_color" {
+  triggers_replace = local.branding_color
+
+  provisioner "local-exec" {
+    command = "bash \"$SCRIPT\" backgroundColor \"$COLOR\""
+
+    environment = {
+      SCRIPT = "${path.module}/set-branding.sh"
+      COLOR  = local.branding_color
+    }
+  }
+}
+
+resource "terraform_data" "branding_image" {
+  for_each = local.branding_images
+
+  triggers_replace = filesha256("${path.module}/branding/${each.value}")
+
+  provisioner "local-exec" {
+    command = "bash \"$SCRIPT\" \"$PROPERTY\" \"$IMAGE\""
+
+    environment = {
+      SCRIPT   = "${path.module}/set-branding.sh"
+      PROPERTY = each.key
+      IMAGE    = "${path.module}/branding/${each.value}"
+    }
+  }
+
+  # The color's request makes the branding that the images belong to.
+  depends_on = [terraform_data.branding_color]
+}
