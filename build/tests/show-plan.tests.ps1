@@ -123,3 +123,5 @@ if ($failures -gt 0) {
     exit 1
 }
 Write-Host 'All tests passed.'
+# The last fake failure left its exit code behind.
+exit 0
