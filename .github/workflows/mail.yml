@@ -30,6 +30,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # The environment holds AWS_ROLE_ARN, and id-token lets the job sign in to that role, which only reads.
     environment: mail-plan
     permissions:
       contents: read
@@ -106,6 +107,8 @@ jobs:
     if: github.event_name != 'schedule' && needs.plan.outputs.has_changes == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # The environment holds the owner's approval and another AWS_ROLE_ARN, whose role writes the state. One apply runs at a
+    # time, and a newer one never cancels it.
     environment: mail
     concurrency:
       group: mail-apply

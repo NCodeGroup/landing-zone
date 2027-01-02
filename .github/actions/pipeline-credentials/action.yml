@@ -27,7 +27,7 @@ runs:
         set -euo pipefail
         account=$(cut -d: -f5 <<< "${ROLE_ARN}")
         echo "::add-mask::${account}"
-        oidc=$(curl -sSf -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+        oidc=$(curl -sSf --max-time 30 --retry 3 --retry-all-errors -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
           "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -er .value)
         echo "::add-mask::${oidc}"
         # The role trusts only a session named gh-<run ID>-<attempt>, which ties each call in CloudTrail to its run.

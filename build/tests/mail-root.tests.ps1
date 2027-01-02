@@ -9,7 +9,7 @@
 # method or `enforced = true`; when the backend or the key provider names another bucket or key alias than live/bootstrap
 # creates; or when the backend's key isn't mail's own. It also reads .github/workflows/mail.yml, and fails when a pull
 # request can start the pipeline, when the apply could start without the owner's approval or make a plan of its own, when
-# the plan's values reach the public log, or when the plan file is kept longer than a day.
+# the plan's values reach the public log, or when the plan file is kept longer than a day. It needs jq and sed.
 [CmdletBinding()]
 param()
 
@@ -89,14 +89,64 @@ foreach ($name in 'state_bucket_prefix', 'state_key_alias') {
     Test-Case "local.$name matches live/bootstrap's" ($value -and (Test-Line $locals "${name}[ \t]*=[ \t]*$([regex]::Escape($value))"))
 }
 
-$workflow = (Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $live) '.github/workflows/mail.yml')) -replace '(?m)^[ \t]*#.*$', ''
-$planJob, $applyJob = $workflow -split '(?m)^  apply:[ \t]*$', 2
-Test-Case 'no pull request starts the pipeline' ($workflow -notmatch 'pull_request|workflow_run')
-Test-Case 'the plan job runs in the environment mail-plan, for main alone' ($planJob -match '(?m)^    environment: mail-plan$' -and $planJob -match "(?m)^    if: github\.ref == 'refs/heads/main'$")
-Test-Case 'the apply job waits in the environment mail, and no scheduled run reaches it' ($applyJob -match '(?m)^    environment: mail$' -and $applyJob -match "(?m)^    if: github\.event_name != 'schedule' && ")
-Test-Case 'the apply job applies the downloaded plan and makes none' ($applyJob -match 'tofu apply [^|\n]* mail\.tfplan ' -and $applyJob -match 'name: tfplan-mail' -and $applyJob -notmatch 'tofu plan|auto-approve')
-Test-Case 'the plan job prints no value of the plan' ($planJob -match 'tofu plan [^\n]* > /dev/null ')
-Test-Case 'the artifact is kept for one day' ($planJob -match '(?m)^          retention-days: 1$')
+$workflowText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $live) '.github/workflows/mail.yml')
+
+# The name of each rule the workflow's text breaks.
+function Get-WorkflowFault([string]$Text) {
+    $workflow = $Text -replace '(?m)^[ \t]*#.*$', ''
+    $planJob, $applyJob = $workflow -split '(?m)^  apply:[ \t]*$', 2
+    $rules = [ordered]@{
+        'no pull request starts the pipeline'                       = $workflow -notmatch 'pull_request|workflow_run'
+        'the plan job runs in mail-plan, for main alone'            = $planJob -match '(?m)^    environment: mail-plan$' -and $planJob -match "(?m)^    if: github\.ref == 'refs/heads/main'$"
+        'the apply job waits in mail, and no scheduled run reaches it' = $applyJob -match '(?m)^    environment: mail$' -and $applyJob -match "(?m)^    if: github\.event_name != 'schedule' && "
+        'the apply job applies the downloaded plan and makes none'  = $applyJob -match 'tofu apply [^|\n]* mail\.tfplan ' -and $applyJob -match 'name: tfplan-mail' -and $applyJob -notmatch 'tofu plan|auto-approve'
+        "the plan job sends OpenTofu's own output nowhere"          = $planJob -match 'tofu plan [^\n]* > /dev/null '
+        'the artifact is kept for one day'                          = $planJob -match '(?m)^          retention-days: 1$'
+    }
+    $rules.Keys.Where({ -not $rules[$_] })
+}
+
+$faults = @(Get-WorkflowFault $workflowText)
+Test-Case "mail.yml breaks no rule of its pipeline$(if ($faults) { ": $($faults -join '; ')" })" ($faults.Count -eq 0)
+foreach ($change in @(
+        @('no pull request starts the pipeline', '  workflow_dispatch:', '  pull_request:'),
+        @('the plan job runs in mail-plan, for main alone', '    environment: mail-plan', ''),
+        @('the plan job runs in mail-plan, for main alone', "    if: github.ref == 'refs/heads/main'", ''),
+        @('the apply job waits in mail, and no scheduled run reaches it', "    environment: mail`n", "`n"),
+        @('the apply job waits in mail, and no scheduled run reaches it', "github.event_name != 'schedule' && needs", 'needs'),
+        @('the apply job applies the downloaded plan and makes none', 'tofu apply -no-color', "tofu plan -out=mail.tfplan`n          tofu apply -no-color"),
+        @('the apply job applies the downloaded plan and makes none', ' mail.tfplan | sed', ' -auto-approve | sed'),
+        @("the plan job sends OpenTofu's own output nowhere", ' > /dev/null', ''),
+        @('the artifact is kept for one day', 'retention-days: 1', 'retention-days: 5'))) {
+    $rule, $from, $to = $change
+    $broken = $workflowText.Replace($from, $to)
+    Test-Case "a workflow with '$($to.Trim())' for '$($from.Trim())' breaks: $rule" ($broken -cne $workflowText -and @(Get-WorkflowFault $broken) -ccontains $rule)
+}
+
+# What the public log shows, from the workflow's own jq program and sed filter.
+$program = [regex]::Match($workflowText, "(?s)tofu show -json mail\.tfplan \| jq -r '(.*?)'\)").Groups[1].Value
+$plan = ConvertTo-Json -Depth 8 -Compress @{
+    resource_changes = @(
+        @{ address = 'a.new'; change = @{ actions = @('create'); after = @{ content = 'hidden-value' } } }
+        @{ address = 'a.changed'; change = @{ actions = @('update'); before = @{ content = 'hidden-value' } } }
+        @{ address = 'a.gone'; change = @{ actions = @('delete'); before = @{ content = 'hidden-value' } } }
+        @{ address = 'a.replaced'; change = @{ actions = @('delete', 'create'); after = @{ content = 'hidden-value' } } }
+        @{ address = 'a.same'; change = @{ actions = @('no-op'); after = @{ content = 'hidden-value' } } }
+        @{ address = 'data.a.read'; change = @{ actions = @('read'); after = @{ content = 'hidden-value' } } }
+    )
+    output_changes   = @{ records = @{ actions = @('update'); after = 'hidden-value' } }
+}
+$summary = if ($program) { @($plan | jq -r $program) -join '; ' }
+Test-Case "the plan's summary shows each change's action and address, and no value" ($summary -ceq 'create a.new; update a.changed; DELETE a.gone; REPLACE a.replaced; update output.records')
+
+$filter = [regex]::Match($workflowText, "\| sed -e '([^']*)' -e '([^']*)'")
+$log = "a.new: Creation complete after 1s [id=hidden-value]`n`nApply complete! Resources: 1 added.`n`nOutputs:`n`nrecords = [`n  `"hidden-value`",`n]"
+$shown = if ($filter.Success) { @($log | sed -e $filter.Groups[1].Value -e $filter.Groups[2].Value) -join "`n" }
+Test-Case "the apply's log shows its progress, and no resource ID or output" ($shown -cmatch 'a\.new: Creation complete' -and $shown -cmatch 'Apply complete!' -and $shown -cnotmatch 'hidden-value|records')
+
+$regions = @([regex]::Match($workflowText, '(?m)^  REGION: (\S+)$').Groups[1].Value
+    [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'Show-Plan.ps1')), "\`$Region = '([^']+)'").Groups[1].Value)
+Test-Case "build/Show-Plan.ps1's Region is the workflow's" ($regions[0] -and $regions[0] -ceq $regions[1])
 
 if ($failures -gt 0) {
     Write-Host "$failures test(s) failed."

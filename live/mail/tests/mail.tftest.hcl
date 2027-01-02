@@ -39,7 +39,7 @@ run "sets_each_domains_mail_records" {
   }
 
   assert {
-    condition     = alltrue([for key, record in cloudflare_dns_record.mail : record.type == "MX" ? record.priority == 0 : record.priority == null])
+    condition     = alltrue([for record in cloudflare_dns_record.mail : record.type == "MX" ? record.priority == 0 : record.priority == null])
     error_message = "Each MX record must have priority 0, and no other record one."
   }
 

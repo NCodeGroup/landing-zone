@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 #requires -version 7
+
 <#
 .SYNOPSIS
     Prints the whole plan that a pipeline's run made and its apply waits to use.
@@ -12,11 +13,17 @@
     administrator: aws sso login --profile ncode-mgmt-admin.
 .PARAMETER RunId
     The run's ID, the number that ends its address. Without it, the newest run that waits for approval.
+.PARAMETER Root
+    The root under live/ whose pipeline made the plan, mail by default. Its workflow has the same name.
+.PARAMETER AwsProfile
+    The AWS profile of an administrator's sign-in in the management account, ncode-mgmt-admin by default.
+.PARAMETER Region
+    The Region of the audit account's key, us-west-2 by default.
 #>
 [CmdletBinding()]
 param(
     [long]$RunId,
-    [ValidatePattern('^[a-z][a-z0-9-]*$')][string]$Root = 'mail',
+    [ValidateScript({ $_ -cmatch '^[a-z][a-z0-9-]*\z' })][string]$Root = 'mail',
     [string]$AwsProfile = 'ncode-mgmt-admin',
     [string]$Region = 'us-west-2'
 )
@@ -50,7 +57,7 @@ try {
 
     foreach ($name in $names) { Remove-Item "Env:$name" -ErrorAction Ignore }
     $account = Invoke-Tool aws @('organizations', 'list-accounts', '--profile', $AwsProfile, '--region', $Region, '--query', "Accounts[?Name=='ncode-audit'].Id", '--output', 'text')
-    if ($account -notmatch '^\d{12}$') { throw 'The organization lists no one account named ncode-audit.' }
+    if ($account -cnotmatch '^[0-9]{12}\z') { throw 'The organization lists no one account named ncode-audit.' }
     $session = Invoke-Tool aws @('sts', 'assume-role', '--profile', $AwsProfile, '--region', $Region, '--role-session-name', 'show-plan',
         '--role-arn', "arn:aws:iam::${account}:role/OrganizationAccountAccessRole", '--query', 'Credentials', '--output', 'json') | ConvertFrom-Json
     $env:AWS_ACCESS_KEY_ID = $session.AccessKeyId
