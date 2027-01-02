@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 #requires -version 7
+
 <#
 .SYNOPSIS
     Ends the session build/Start-EntraSession.ps1 began: deletes its app, withdraws the sign-in's consent and forgets the

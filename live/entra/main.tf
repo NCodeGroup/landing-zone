@@ -65,6 +65,34 @@ resource "msgraph_update_resource" "passkeys" {
   }
 }
 
+# The domains of NCode Group's mail. Whoever can change a domain can sign in as its users, so they are here and not in the
+# mail pipeline's root (ADR-1019 decision 2). Microsoft uses a domain only once its ownership is verified.
+locals {
+  mail_domains = toset(["ncodegroup.com", "ncodegroup.net"])
+}
+
+resource "msgraph_resource" "domain" {
+  for_each = local.mail_domains
+
+  url = "domains"
+  body = {
+    id = each.key
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+data "msgraph_resource" "domain_verification" {
+  for_each = local.mail_domains
+
+  url = "domains/${msgraph_resource.domain[each.key].id}/verificationDnsRecords"
+  response_export_values = {
+    txt = "value[?recordType=='Txt'].text | [0]"
+  }
+}
+
 # What each pipeline's GitHub environment signs in to the tenant as, with no stored credential. None gets a permission
 # over domains, mailboxes, users or apps: those can grant access (ADR-1019).
 locals {

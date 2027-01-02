@@ -987,8 +987,8 @@ sets who administers it and what its users and guests may do
    ```
 
    - Who: as step 3, and the owner reviews the plan before the apply.
-   - Check: the first plan adds the emergency administrator, its role and the two policies, and changes or destroys nothing;
-     a later one changes only what its pull request changed. A `tofu plan` after the apply reports no changes.
+   - Check: the first plan adds what the root's README lists, and changes or destroys nothing; a later one changes only what
+     its pull request changed. A `tofu plan` after the apply reports no changes.
 5. **End the session,** also after a failure. Only the shell that signed in can end it: when that shell is gone, do step 3
    again in a new one, then this step, which deletes the apps of both:
 
@@ -1017,6 +1017,18 @@ sets who administers it and what its users and guests may do
    passkey, then delete its authenticator and write a new password.
    - Who: the owner.
    - Check: a sign-in with the key succeeds, and the account's sign-in methods list no authenticator.
+
+### Add the Mail Domains
+
+8. **Add the domains** to the tenant: steps 3 to 5 do it, for each domain in `local.mail_domains`. When Microsoft refuses a
+   domain because another tenant holds it, remove it from that tenant first, and do them again.
+   - Who: as steps 3 to 5.
+   - Check: `tofu output domain_verification_records`, before step 5 ends the session, prints a value that starts with `MS=`
+     for each domain. *Settings*, *Domains* in the Microsoft 365 admin center lists both, as not verified.
+9. **Publish each value** as a TXT record of its domain, in `live/mail`, as [section 13](#13-the-mail-pipeline) says. The
+   values are public.
+   - Who: as section 13.
+   - Check: `nslookup -type=TXT <domain> 1.1.1.1` prints the value.
 
 ### Rollback
 

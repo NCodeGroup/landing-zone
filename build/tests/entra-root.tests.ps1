@@ -8,8 +8,8 @@
 # live/entra's versions.tf, providers.tf and main.tf and live/bootstrap's main.tf, without their comment lines, and fails
 # when the state or the plan block lacks the aws_kms method or `enforced = true`; when the backend or the key provider
 # names another bucket, key alias or role than live/bootstrap creates; when the backend's key isn't entra's own; when
-# the emergency administrator or its role lacks `prevent_destroy = true`, or its password isn't ignored; or when a
-# provider would take an Azure CLI sign-in.
+# the emergency administrator, its role or a mail domain lacks `prevent_destroy = true`, or the administrator's password
+# isn't ignored; or when a provider would take an Azure CLI sign-in.
 [CmdletBinding()]
 param()
 
@@ -90,7 +90,7 @@ foreach ($name in 'audit_access_role', 'state_bucket_prefix', 'state_key_alias')
     Test-Case "local.$name matches live/bootstrap's" ($value -and (Test-Line $locals "${name}[ \t]*=[ \t]*$([regex]::Escape($value))"))
 }
 
-foreach ($header in 'resource "azuread_user" "emergency_admin"', 'resource "azuread_directory_role_assignment" "emergency_admin"') {
+foreach ($header in 'resource "azuread_user" "emergency_admin"', 'resource "azuread_directory_role_assignment" "emergency_admin"', 'resource "msgraph_resource" "domain"') {
     $lifecycle = @(Get-Block @(Get-Block $main $header)[0] 'lifecycle')[0]
     Test-Case "$header sets prevent_destroy = true" (Test-Line $lifecycle 'prevent_destroy[ \t]*=[ \t]*true')
 }

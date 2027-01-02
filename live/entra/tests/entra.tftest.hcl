@@ -34,6 +34,20 @@ mock_provider "azuread" {
 
 mock_provider "msgraph" {}
 
+override_resource {
+  target = msgraph_resource.domain["ncodegroup.com"]
+  values = {
+    id = "ncodegroup.com"
+  }
+}
+
+override_resource {
+  target = msgraph_resource.domain["ncodegroup.net"]
+  values = {
+    id = "ncodegroup.net"
+  }
+}
+
 variables {
   audit_account_id                 = "222222222222"
   aws_region                       = "us-west-2"
@@ -189,5 +203,25 @@ run "gives_each_pipeline_job_an_identity" {
   assert {
     condition     = alltrue([for app in azuread_application.pipeline : app.sign_in_audience == "AzureADMyOrg" && startswith(app.display_name, "NCode Group ")])
     error_message = "Each pipeline app must belong to this tenant alone and carry NCode Group's name."
+  }
+}
+
+run "adds_the_mail_domains" {
+  command = plan
+
+  assert {
+    condition     = { for key, domain in msgraph_resource.domain : key => "${domain.url} ${domain.body.id}" } == { "ncodegroup.com" = "domains ncodegroup.com", "ncodegroup.net" = "domains ncodegroup.net" }
+    error_message = "The tenant must get the two mail domains and no other."
+  }
+
+  assert {
+    condition     = { for key, records in data.msgraph_resource.domain_verification : key => records.url } == { "ncodegroup.com" = "domains/ncodegroup.com/verificationDnsRecords", "ncodegroup.net" = "domains/ncodegroup.net/verificationDnsRecords" }
+    error_message = "Each domain's own verification records must be read."
+  }
+
+  assert {
+    # A mock can't fill the provider's free-form output, so the record's value shows only in a live plan.
+    condition     = sort(keys(output.domain_verification_records)) == tolist(["ncodegroup.com", "ncodegroup.net"]) && alltrue([for records in data.msgraph_resource.domain_verification : records.response_export_values.txt == "value[?recordType=='Txt'].text | [0]"])
+    error_message = "The root must print the TXT record that verifies each domain."
   }
 }
