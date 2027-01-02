@@ -1021,7 +1021,8 @@ sets who administers it and what its users and guests may do
 ### Add the Mail Domains
 
 8. **Add the domains** to the tenant: steps 3 to 5 do it, for each domain in `local.mail_domains`. The same
-   apply verifies them, so it fails at that until step 9 has published their records.
+   apply verifies them, so it fails at that until step 9 has published their records. What it made before that, and the
+   output with the records, are kept.
    - Who: as steps 3 to 5.
    - Check: `tofu output domain_verification_records`, before step 5 ends the session, prints a value that starts with `MS=`
      for each domain. *Settings*, *Domains* in the Microsoft 365 admin center lists both, as not verified.
@@ -1030,7 +1031,8 @@ sets who administers it and what its users and guests may do
    - Who: as section 13.
    - Check: `nslookup -type=TXT <domain> 1.1.1.1` prints the value.
 10. **Verify the domains.** When another tenant holds one, first move its users' and groups' addresses to another domain
-    there and remove it, which stops its mail until the domain is verified here. Then do steps 3 to 5 again.
+    there and remove it, which stops its mail until the domain is verified here. Then do steps 3 to 5 again,
+    with a new session.
     - Who: as steps 3 to 5, and an administrator of the other tenant.
     - Check: a `tofu plan` after the apply reports no changes, and *Settings*, *Domains* in the Microsoft 365 admin center
       lists each domain as healthy, or names the setup that remains.
