@@ -24,35 +24,73 @@ $entraRoles = @(
     'User.ReadWrite.All'
 )
 $entraScopes = @('Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'DelegatedPermissionGrant.ReadWrite.All', 'User.Read')
-$entraGraph = 'https://graph.microsoft.com/v1.0'
 
-Connect-MgGraph -TenantId $TenantId -Scopes $entraScopes -UseDeviceCode -ContextScope Process -NoWelcome
+# Microsoft Graph Command Line Tools, Microsoft's own app, whose module fails on the first call after a new consent
+# (2.42.0, seen 2027-01-01). Stop-EntraSession.ps1 uses these two names, the token and the function.
+$entraTools = '14d82eec-204b-4c2f-b7e8-296a70dab67e'
+$entraLogin = "https://login.microsoftonline.com/$TenantId/oauth2/v2.0"
+
+function Invoke-EntraGraph([string]$Method, [string]$Path, $Body) {
+    $request = @{
+        Method  = $Method
+        Uri     = "https://graph.microsoft.com/v1.0/$Path"
+        Headers = @{ Authorization = "Bearer $($entraToken.access_token)" }
+    }
+    if ($Body) {
+        $request.Body = ConvertTo-Json -InputObject $Body -Depth 5
+        $request.ContentType = 'application/json'
+    }
+    Invoke-RestMethod @request
+}
+
+$entraDevice = Invoke-RestMethod -Method POST -Uri "$entraLogin/devicecode" -Body @{
+    client_id = $entraTools
+    scope     = (@($entraScopes | ForEach-Object { "https://graph.microsoft.com/$_" }) + 'offline_access') -join ' '
+}
+Write-Host "Open $($entraDevice.verification_uri) and enter $($entraDevice.user_code). The code expires in $([int]($entraDevice.expires_in / 60)) minutes."
+$entraUntil = (Get-Date).AddSeconds($entraDevice.expires_in)
+$entraWait = $entraDevice.interval
+do {
+    Start-Sleep -Seconds $entraWait
+    $entraToken = Invoke-RestMethod -Method POST -Uri "$entraLogin/token" -SkipHttpErrorCheck -Body @{
+        grant_type  = 'urn:ietf:params:oauth:grant-type:device_code'
+        client_id   = $entraTools
+        device_code = $entraDevice.device_code
+    }
+    $entraRefusal = $entraToken.PSObject.Properties['error'] ? $entraToken.error : $null
+    if ($entraRefusal -eq 'slow_down') { $entraWait += 5 }
+} while ($entraRefusal -in 'authorization_pending', 'slow_down' -and (Get-Date) -lt $entraUntil)
+if ($entraRefusal) {
+    Remove-Variable entraToken
+    throw "Microsoft refused the sign-in: $entraRefusal"
+}
 
 try {
-    $entraApp = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/applications" -Body @{
+    $entraApp = Invoke-EntraGraph POST 'applications' @{
         displayName    = 'NCode Group Bootstrap Session' # Stop-EntraSession.ps1 finds the app by this name.
         signInAudience = 'AzureADMyOrg'
     }
-    $entraPrincipal = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/servicePrincipals" -Body @{ appId = $entraApp.appId }
+    $entraPrincipal = Invoke-EntraGraph POST 'servicePrincipals' @{ appId = $entraApp.appId }
 
-    $entraResource = (Invoke-MgGraphRequest -Method GET -Uri "$entraGraph/servicePrincipals?`$filter=appId eq '00000003-0000-0000-c000-000000000000'&`$select=id,appRoles").value[0]
+    $entraResource = (Invoke-EntraGraph GET "servicePrincipals?`$filter=appId eq '00000003-0000-0000-c000-000000000000'&`$select=id,appRoles").value[0]
     foreach ($role in $entraRoles) {
         $roleId = $entraResource.appRoles | Where-Object { $_.value -eq $role -and $_.allowedMemberTypes -contains 'Application' } | ForEach-Object { $_.id }
         if (-not $roleId) { throw "Microsoft Graph has no application permission named $role." }
-        $null = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/servicePrincipals/$($entraPrincipal.id)/appRoleAssignments" -Body @{
+        $null = Invoke-EntraGraph POST "servicePrincipals/$($entraPrincipal.id)/appRoleAssignments" @{
             principalId = $entraPrincipal.id
             resourceId  = $entraResource.id
             appRoleId   = $roleId
         }
     }
 
-    $entraSecret = Invoke-MgGraphRequest -Method POST -Uri "$entraGraph/applications/$($entraApp.id)/addPassword" -Body @{
+    $entraSecret = Invoke-EntraGraph POST "applications/$($entraApp.id)/addPassword" @{
         passwordCredential = @{
             displayName = 'one session'
             endDateTime = [DateTime]::UtcNow.AddHours(2).ToString('o')
         }
     }
-    $env:ARM_TENANT_ID = (Get-MgContext).TenantId
+    # The issuer names the tenant by its ID, which the providers need.
+    $env:ARM_TENANT_ID = ((Invoke-RestMethod -Method GET -Uri "https://login.microsoftonline.com/$TenantId/v2.0/.well-known/openid-configuration").issuer -split '/')[3]
     $env:ARM_CLIENT_ID = $entraApp.appId
     $env:ARM_CLIENT_SECRET = $entraSecret.secretText
 }

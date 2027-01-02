@@ -960,16 +960,9 @@ sets who administers it and what its users and guests may do
 
 ### Apply the Root
 
-3. **The shell.** Open a new PowerShell in the clone's root. Microsoft's sign-in module is saved once, outside every clone:
+3. **The shell.** Open a new PowerShell in the clone's root:
 
    ```powershell
-   $modules = Join-Path $HOME '.local/share/ncode/modules'
-   if (-not (Test-Path $modules)) {
-     New-Item -ItemType Directory -Path $modules | Out-Null
-     Save-PSResource -Name Microsoft.Graph.Authentication -Version 2.42.0 -Repository PSGallery -Path $modules -TrustRepository
-   }
-   Import-Module (Get-ChildItem $modules -Recurse -Filter Microsoft.Graph.Authentication.psd1)[0].FullName
-
    $env:AWS_PROFILE = 'ncode-mgmt-admin'
    aws sso login --use-device-code
    $env:TF_VAR_aws_region = Read-Host 'Region'
@@ -1006,7 +999,8 @@ sets who administers it and what its users and guests may do
 
    - Who: as step 3.
    - Check: the script says the session has ended, and the Entra admin center's *App registrations* lists no
-     `NCode Group Bootstrap Session`.
+     `NCode Group Bootstrap Session`. Microsoft can accept the deleted app's secret for a few minutes more (seen
+     2027-01-01), so close the shell, which alone held it.
 
 ### Set Up the Emergency Administrator
 
