@@ -65,7 +65,7 @@ and `build/Stop-EntraSession.ps1` deletes. The numbered steps are in the runbook
 
 | Name | Description |
 | ---- | ----------- |
-| domain\_verification\_records | The TXT record by which Microsoft verifies each mail domain, which live/mail publishes. It is public once published. |
+| domain\_verification\_records | The TXT record by which Microsoft verifies each mail domain, which live/mail publishes. It is public once published, and Microsoft empties it once the domain is verified. |
 | emergency\_admin\_object\_id | Object ID of the emergency administrator, which names the account in the tenant's sign-in and audit logs. |
 | pipeline\_client\_ids | Client IDs each pipeline signs in to the tenant with, by pipeline and job, such as mail-plan. They are no secret. |
 <!-- prettier-ignore-end -->

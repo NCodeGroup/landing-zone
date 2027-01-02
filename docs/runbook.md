@@ -1034,8 +1034,21 @@ sets who administers it and what its users and guests may do
     there and remove it, which stops its mail until the domain is verified here. Then do steps 3 to 5 again,
     with a new session.
     - Who: as steps 3 to 5, and an administrator of the other tenant.
-    - Check: a `tofu plan` after the apply reports no changes, and *Settings*, *Domains* in the Microsoft 365 admin center
-      lists each domain as healthy, or names the setup that remains.
+    - Check: `tofu state list` lists `msgraph_resource_action.domain_verification` for each domain. A `tofu plan` after the
+      apply changes nothing but the output `domain_verification_records`, which Microsoft empties after the verification.
+11. **Finish each domain's setup,** which *Settings*, *Domains* in the Microsoft 365 admin center shows as incomplete.
+    Choose the domain and continue its setup, choose to add the DNS records yourself, and never let it sign in to
+    Cloudflare. Compare the records it expects with those in `live/mail`. Under *Advanced options*, tick *DKIM*, and put
+    the part of its two addresses between `ncodegroup.` and `.dkim.mail.microsoft` in the domain's `dkim` in `live/mail`.
+    Untick it again, and continue.
+    - Who: the owner.
+    - Check: the page lists the domain as healthy.
+12. **Turn DKIM on** once section 13 has published the two records and Microsoft the keys they point to, which can take 48
+    hours. In the Microsoft Defender portal, under *Email authentication settings*, *DKIM*, choose the domain and have it
+    sign messages.
+    - Who: the owner.
+    - Check: `nslookup -type=TXT selector1._domainkey.<domain> 1.1.1.1` prints a key, and the headers of a message sent to an
+      outside mailbox say `dkim=pass` for the domain.
 
 ### Rollback
 

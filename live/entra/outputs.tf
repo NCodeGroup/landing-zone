@@ -9,6 +9,6 @@ output "pipeline_client_ids" {
 }
 
 output "domain_verification_records" {
-  description = "The TXT record by which Microsoft verifies each mail domain, which live/mail publishes. It is public once published."
+  description = "The TXT record by which Microsoft verifies each mail domain, which live/mail publishes. It is public once published, and Microsoft empties it once the domain is verified."
   value       = { for domain, records in data.msgraph_resource.domain_verification : domain => records.output.txt }
 }
