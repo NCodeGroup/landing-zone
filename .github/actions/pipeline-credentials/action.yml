@@ -1,0 +1,55 @@
+name: Pipeline credentials
+description: >-
+  Signs in to the audit account as the job's own role with its OIDC token, for one hour, and reads the job's Cloudflare
+  token from Parameter Store. Later steps of the job get both, and the audit account's ID, from the environment.
+
+inputs:
+  role-arn:
+    description: The role of the job's GitHub environment.
+    required: true
+  region:
+    description: The Region of the state and the parameters.
+    required: true
+  job:
+    description: The name live/bootstrap gives the job, such as mail-plan, which its parameters' path holds.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Assume the role and read the job's token
+      shell: bash
+      env:
+        ROLE_ARN: ${{ inputs.role-arn }}
+        AWS_REGION: ${{ inputs.region }}
+        JOB: ${{ inputs.job }}
+      run: |
+        set -euo pipefail
+        account=$(cut -d: -f5 <<< "${ROLE_ARN}")
+        echo "::add-mask::${account}"
+        oidc=$(curl -sSf -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -er .value)
+        echo "::add-mask::${oidc}"
+        # The role trusts only a session named gh-<run ID>-<attempt>, which ties each call in CloudTrail to its run.
+        session=$(aws sts assume-role-with-web-identity --role-arn "${ROLE_ARN}" \
+          --role-session-name "gh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" --web-identity-token "${oidc}" \
+          --duration-seconds 3600 --query Credentials --output json)
+        AWS_ACCESS_KEY_ID=$(jq -er .AccessKeyId <<< "${session}")
+        AWS_SECRET_ACCESS_KEY=$(jq -er .SecretAccessKey <<< "${session}")
+        AWS_SESSION_TOKEN=$(jq -er .SessionToken <<< "${session}")
+        echo "::add-mask::${AWS_ACCESS_KEY_ID}"
+        echo "::add-mask::${AWS_SECRET_ACCESS_KEY}"
+        echo "::add-mask::${AWS_SESSION_TOKEN}"
+        export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+        cloudflare=$(aws ssm get-parameter --name "/landing-zone/${JOB}/cloudflare-api-token" --with-decryption \
+          --query Parameter.Value --output text)
+        echo "::add-mask::${cloudflare}"
+        {
+          echo "AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}"
+          echo "AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}"
+          echo "AWS_SESSION_TOKEN=${AWS_SESSION_TOKEN}"
+          echo "AWS_REGION=${AWS_REGION}"
+          echo "CLOUDFLARE_API_TOKEN=${cloudflare}"
+          echo "TF_VAR_audit_account_id=${account}"
+          echo "TF_VAR_aws_region=${AWS_REGION}"
+        } >> "${GITHUB_ENV}"

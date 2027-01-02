@@ -1,0 +1,143 @@
+name: mail
+
+# The pipeline of live/mail (ADR-1016 and ADR-1019). The plan job keeps its encrypted plan file as the run's artifact. The
+# apply job waits in the environment mail until the owner has read that file and approves, then applies it and never makes
+# a plan of its own. A pull request's checks are in validate.yml, which holds no credential.
+on:
+  push:
+    branches: [main]
+    paths:
+      - live/mail/**
+      - .github/workflows/mail.yml
+      - .github/actions/pipeline-credentials/**
+      - .opentofu-version
+  # Each day's run only plans, and fails when the live records differ from main.
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  REGION: us-west-2
+
+jobs:
+  plan:
+    name: plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: mail-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version_file: .opentofu-version
+          tofu_wrapper: false
+
+      - uses: ./.github/actions/pipeline-credentials
+        with:
+          role-arn: ${{ secrets.AWS_ROLE_ARN }}
+          region: ${{ env.REGION }}
+          job: mail-plan
+
+      # The log is public: it shows each resource's address and action, and never a value.
+      - name: Plan
+        id: plan
+        working-directory: live/mail
+        run: |
+          set -euo pipefail
+          tofu init -lockfile=readonly
+          rc=0
+          tofu plan -lock-timeout=5m -detailed-exitcode -out=mail.tfplan > /dev/null || rc=$?
+          case "${rc}" in
+            0) has_changes=false ;;
+            2) has_changes=true ;;
+            *) exit "${rc}" ;;
+          esac
+          echo "has_changes=${has_changes}" >> "${GITHUB_OUTPUT}"
+          changes=$(tofu show -json mail.tfplan | jq -r '
+            def action: if contains(["create", "delete"]) or contains(["delete", "create"]) then "REPLACE"
+              elif . == ["delete"] then "DELETE"
+              else join("/") end;
+            (.resource_changes // [] | .[]
+              | select(.change.actions | . != ["no-op"] and . != ["read"])
+              | "\(.change.actions | action) \(.address)"),
+            (.output_changes // {} | to_entries[] | select(.value.actions != ["no-op"])
+              | "\(.value.actions | action) output.\(.key)")')
+          {
+            echo '### `live/mail`'
+            echo '```'
+            echo "${changes:-No changes.}"
+            echo '```'
+            if [ "${has_changes}" = true ] && [ "${GITHUB_EVENT_NAME}" != schedule ]; then
+              echo "Read the whole plan with \`./build/Show-Plan.ps1 -RunId ${GITHUB_RUN_ID}\` before you approve the apply."
+            fi
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+          if [ "${has_changes}" = true ] && [ "${GITHUB_EVENT_NAME}" = schedule ]; then
+            echo "::error::The live records differ from main. The run's summary lists them."
+            exit 1
+          fi
+
+      - name: Keep the encrypted plan for the review and the apply
+        if: steps.plan.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tfplan-mail
+          path: live/mail/mail.tfplan
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  apply:
+    name: apply
+    needs: plan
+    if: github.event_name != 'schedule' && needs.plan.outputs.has_changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: mail
+    concurrency:
+      group: mail-apply
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version_file: .opentofu-version
+          tofu_wrapper: false
+
+      - uses: ./.github/actions/pipeline-credentials
+        with:
+          role-arn: ${{ secrets.AWS_ROLE_ARN }}
+          region: ${{ env.REGION }}
+          job: mail-apply
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan-mail
+          path: live/mail
+
+      - name: Apply the reviewed plan
+        working-directory: live/mail
+        run: |
+          set -euo pipefail
+          tofu init -lockfile=readonly
+          # The log is public: leave out resource IDs and output values.
+          tofu apply -no-color -lock-timeout=5m mail.tfplan | sed -e 's/ \[id=.*\]//' -e '/^Outputs:$/,$d'

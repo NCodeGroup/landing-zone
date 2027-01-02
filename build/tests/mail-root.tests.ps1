@@ -1,0 +1,105 @@
+#!/usr/bin/env pwsh
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
+#requires -version 7
+# Tests the settings of live/mail that its `tofu test` cases can't reach: a mocked plan reads no `terraform` block, so it
+# holds neither the encryption block nor the backend. This script reads live/mail's versions.tf and main.tf and
+# live/bootstrap's main.tf, without their comment lines, and fails when the state or the plan block lacks the aws_kms
+# method or `enforced = true`; when the backend or the key provider names another bucket or key alias than live/bootstrap
+# creates; or when the backend's key isn't mail's own. It also reads .github/workflows/mail.yml, and fails when a pull
+# request can start the pipeline, when the apply could start without the owner's approval or make a plan of its own, when
+# the plan's values reach the public log, or when the plan file is kept longer than a day.
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$live = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'live'
+$failures = 0
+
+# The text of a .tf file, without its comment lines.
+function Get-Tf([string]$Root, [string]$Name) {
+    (Get-Content -Raw -LiteralPath (Join-Path $live $Root $Name)) -replace '(?m)^[ \t]*(#|//).*$', ''
+}
+
+# The body of each block in Text whose header matches the pattern: the text between its braces.
+function Get-Block([string]$Text, [string]$Header) {
+    foreach ($m in [regex]::Matches($Text, "(?m)^[ \t]*${Header}[ \t]*\{")) {
+        $start = $m.Index + $m.Length
+        $level = 1
+        $j = $start
+        while ($j -lt $Text.Length -and $level -gt 0) {
+            if ($Text[$j] -eq '{') { $level++ }
+            elseif ($Text[$j] -eq '}') { $level-- }
+            $j++
+        }
+        $Text.Substring($start, $j - 1 - $start)
+    }
+}
+
+# True when Text, outside any nested block, has a line that matches the pattern. Braces inside a quoted string, such as
+# an interpolation's, open no block.
+function Test-Line([AllowNull()][string]$Text, [string]$Line) {
+    if ($null -eq $Text) { return $false }
+    $depth = 0
+    $quoted = $false
+    $top = [System.Text.StringBuilder]::new()
+    foreach ($c in $Text.ToCharArray()) {
+        if ($c -eq '"') { $quoted = -not $quoted }
+        if ($quoted -or $c -eq '"') { if ($depth -eq 0) { $null = $top.Append($c) } }
+        elseif ($c -eq '{') { $depth++ }
+        elseif ($c -eq '}') { $depth-- }
+        elseif ($depth -eq 0) { $null = $top.Append($c) }
+    }
+    $top.ToString() -match "(?m)^[ \t]*${Line}[ \t]*$"
+}
+
+function Test-Case([string]$Name, [bool]$Ok) {
+    if ($Ok) { Write-Host "PASS  $Name" }
+    else {
+        Write-Host "FAIL  $Name"
+        $script:failures++
+    }
+}
+
+$versions = Get-Tf 'mail' 'versions.tf'
+$main = Get-Tf 'mail' 'main.tf'
+$bootstrap = Get-Tf 'bootstrap' 'main.tf'
+
+$terraform = @(Get-Block $versions 'terraform')[0]
+$encryption = @(Get-Block $terraform 'encryption')[0]
+$backend = @(Get-Block $terraform 'backend "s3"')[0]
+$kms = @(Get-Block $encryption 'key_provider "aws_kms" "audit"')[0]
+$locals = @(Get-Block $main 'locals')[0]
+$bootstrapLocals = @(Get-Block $bootstrap 'locals')[0]
+
+Test-Case 'the aws_kms key provider names the key by local.state_key_alias' (Test-Line $kms 'kms_key_id[ \t]*=[ \t]*"arn:aws:kms:\$\{var\.aws_region\}:\$\{var\.audit_account_id\}:\$\{local\.state_key_alias\}"')
+Test-Case 'the aes_gcm audit method takes the aws_kms key provider' (Test-Line @(Get-Block $encryption 'method "aes_gcm" "audit"')[0] 'keys[ \t]*=[ \t]*key_provider\.aws_kms\.audit')
+foreach ($name in 'state', 'plan') {
+    $block = @(Get-Block $encryption $name)[0]
+    Test-Case "the $name block's method is aes_gcm.audit" (Test-Line $block 'method[ \t]*=[ \t]*method\.aes_gcm\.audit')
+    Test-Case "the $name block sets enforced = true" (Test-Line $block 'enforced[ \t]*=[ \t]*true')
+}
+Test-Case 'the backend names the bucket by local.state_bucket_prefix' (Test-Line $backend 'bucket[ \t]*=[ \t]*"\$\{local\.state_bucket_prefix\}-\$\{var\.audit_account_id\}"')
+Test-Case 'the backend keeps the state under mail/terraform.tfstate' (Test-Line $backend 'key[ \t]*=[ \t]*"mail/terraform\.tfstate"')
+foreach ($name in 'state_bucket_prefix', 'state_key_alias') {
+    $value = [regex]::Match($bootstrapLocals, "(?m)^[ \t]*${name}[ \t]*=[ \t]*(""[^""]*"")").Groups[1].Value
+    Test-Case "local.$name matches live/bootstrap's" ($value -and (Test-Line $locals "${name}[ \t]*=[ \t]*$([regex]::Escape($value))"))
+}
+
+$workflow = (Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $live) '.github/workflows/mail.yml')) -replace '(?m)^[ \t]*#.*$', ''
+$planJob, $applyJob = $workflow -split '(?m)^  apply:[ \t]*$', 2
+Test-Case 'no pull request starts the pipeline' ($workflow -notmatch 'pull_request|workflow_run')
+Test-Case 'the plan job runs in the environment mail-plan, for main alone' ($planJob -match '(?m)^    environment: mail-plan$' -and $planJob -match "(?m)^    if: github\.ref == 'refs/heads/main'$")
+Test-Case 'the apply job waits in the environment mail, and no scheduled run reaches it' ($applyJob -match '(?m)^    environment: mail$' -and $applyJob -match "(?m)^    if: github\.event_name != 'schedule' && ")
+Test-Case 'the apply job applies the downloaded plan and makes none' ($applyJob -match 'tofu apply [^|\n]* mail\.tfplan ' -and $applyJob -match 'name: tfplan-mail' -and $applyJob -notmatch 'tofu plan|auto-approve')
+Test-Case 'the plan job prints no value of the plan' ($planJob -match 'tofu plan [^\n]* > /dev/null ')
+Test-Case 'the artifact is kept for one day' ($planJob -match '(?m)^          retention-days: 1$')
+
+if ($failures -gt 0) {
+    Write-Host "$failures test(s) failed."
+    exit 1
+}
+Write-Host 'All tests passed.'
