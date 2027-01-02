@@ -89,4 +89,5 @@ records are indexed in [project-template/](project-template/README.md).
 | [1015](./1015-the-platform-gets-a-new-aws-account.md) | The platform gets a new AWS account that the landing zone creates, and its old account is closed | Accepted (amends 1002 and 1006) |
 | [1016](./1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) | Bootstrap is applied by hand, and everything after it by GitHub Actions | Accepted (amends 1001, 1009 and 1011) |
 | [1017](./1017-no-account-depends-on-what-it-hosts-for-access.md) | No account depends on what it hosts or controls for access, recovery or repair | Accepted (amends 1005) |
-| [1018](./1018-the-microsoft-tenants-access-is-a-bootstrap-root.md) | The Microsoft tenant's access is a bootstrap root, applied with an app that lasts one session | Accepted (amends 1009) |
+| [1018](./1018-the-microsoft-tenants-access-is-a-bootstrap-root.md) | The Microsoft tenant's access is a bootstrap root, applied with an app that lasts one session | Accepted (amends 1009; amended by 1019) |
+| [1019](./1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) | The mail pipeline changes DNS and branding, never a domain or a mailbox | Accepted (amends 1018) |

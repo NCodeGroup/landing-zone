@@ -6,6 +6,30 @@ mock_provider "azuread" {
       object_id = "00000000-0000-0000-0000-000000000001"
     }
   }
+
+  mock_resource "azuread_application" {
+    defaults = {
+      id        = "/applications/00000000-0000-0000-0000-000000000002"
+      client_id = "00000000-0000-0000-0000-000000000003"
+    }
+  }
+
+  mock_resource "azuread_service_principal" {
+    defaults = {
+      object_id = "00000000-0000-0000-0000-000000000004"
+    }
+  }
+
+  mock_data "azuread_service_principal" {
+    defaults = {
+      object_id = "00000000-0000-0000-0000-000000000005"
+      app_role_ids = {
+        "Domain.ReadWrite.All"                 = "00000000-0000-0000-0000-0000000000aa"
+        "OrganizationalBranding.Read.All"      = "00000000-0000-0000-0000-0000000000bb"
+        "OrganizationalBranding.ReadWrite.All" = "00000000-0000-0000-0000-0000000000cc"
+      }
+    }
+  }
 }
 
 mock_provider "msgraph" {}
@@ -133,4 +157,37 @@ run "rejects_a_malformed_aws_region" {
   }
 
   expect_failures = [var.aws_region]
+}
+
+run "gives_each_pipeline_job_an_identity" {
+  command = plan
+
+  assert {
+    condition = { for name, credential in azuread_application_federated_identity_credential.pipeline : name => credential.subject } == {
+      mail-apply = "repo:NCodeGroup@12114478/landing-zone@1519762915:environment:mail"
+      mail-plan  = "repo:NCodeGroup@12114478/landing-zone@1519762915:environment:mail-plan"
+    }
+    error_message = "Each pipeline app must trust its own GitHub environment of this repository and nothing else."
+  }
+
+  assert {
+    condition = alltrue([
+      for credential in azuread_application_federated_identity_credential.pipeline :
+      credential.issuer == "https://token.actions.githubusercontent.com" && credential.audiences == tolist(["api://AzureADTokenExchange"])
+    ])
+    error_message = "Each pipeline app must accept GitHub Actions' tokens, made for Microsoft Entra ID, alone."
+  }
+
+  assert {
+    condition = { for name, assignment in azuread_app_role_assignment.pipeline : name => assignment.app_role_id } == {
+      mail-apply = "00000000-0000-0000-0000-0000000000cc"
+      mail-plan  = "00000000-0000-0000-0000-0000000000bb"
+    }
+    error_message = "The pipeline apps must read and change the sign-in page's branding and nothing else (ADR-1019)."
+  }
+
+  assert {
+    condition     = alltrue([for app in azuread_application.pipeline : app.sign_in_audience == "AzureADMyOrg" && startswith(app.display_name, "NCode Group ")])
+    error_message = "Each pipeline app must belong to this tenant alone and carry NCode Group's name."
+  }
 }

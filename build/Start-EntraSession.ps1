@@ -17,6 +17,8 @@ $ErrorActionPreference = 'Stop'
 
 # What live/entra's resources need, as Microsoft Graph application permissions.
 $entraRoles = @(
+    'Application.ReadWrite.All'
+    'AppRoleAssignment.ReadWrite.All'
     'Policy.Read.All'
     'Policy.ReadWrite.AuthenticationMethod'
     'Policy.ReadWrite.Authorization'

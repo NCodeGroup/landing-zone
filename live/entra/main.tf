@@ -64,3 +64,52 @@ resource "msgraph_update_resource" "passkeys" {
     isSelfServiceRegistrationAllowed = true
   }
 }
+
+# What each pipeline's GitHub environment signs in to the tenant as, with no stored credential. None gets a permission
+# over domains, mailboxes, users or apps: those can grant access (ADR-1019).
+locals {
+  # live/bootstrap names the same subject.
+  github_subject = "repo:NCodeGroup@12114478/landing-zone@1519762915"
+
+  pipeline_apps = {
+    mail-plan  = { display_name = "NCode Group Mail Pipeline - Plan", environment = "mail-plan", permission = "OrganizationalBranding.Read.All" }
+    mail-apply = { display_name = "NCode Group Mail Pipeline - Apply", environment = "mail", permission = "OrganizationalBranding.ReadWrite.All" }
+  }
+}
+
+data "azuread_service_principal" "graph" {
+  client_id = "00000003-0000-0000-c000-000000000000"
+}
+
+resource "azuread_application" "pipeline" {
+  for_each = local.pipeline_apps
+
+  display_name            = each.value.display_name
+  sign_in_audience        = "AzureADMyOrg"
+  prevent_duplicate_names = true
+}
+
+resource "azuread_service_principal" "pipeline" {
+  for_each = local.pipeline_apps
+
+  client_id = azuread_application.pipeline[each.key].client_id
+}
+
+resource "azuread_application_federated_identity_credential" "pipeline" {
+  for_each = local.pipeline_apps
+
+  application_id = azuread_application.pipeline[each.key].id
+  display_name   = "github-environment-${each.value.environment}"
+  description    = "The GitHub environment ${each.value.environment} of NCodeGroup/landing-zone"
+  issuer         = "https://token.actions.githubusercontent.com"
+  subject        = "${local.github_subject}:environment:${each.value.environment}"
+  audiences      = ["api://AzureADTokenExchange"]
+}
+
+resource "azuread_app_role_assignment" "pipeline" {
+  for_each = local.pipeline_apps
+
+  app_role_id         = data.azuread_service_principal.graph.app_role_ids[each.value.permission]
+  principal_object_id = azuread_service_principal.pipeline[each.key].object_id
+  resource_object_id  = data.azuread_service_principal.graph.object_id
+}

@@ -47,3 +47,8 @@ output "bastion_crl_publisher_role_arn" {
   description = "ARN of the role that imports and updates the revocation list of the bastion's certificate authority."
   value       = aws_iam_role.bastion_crl_publisher.arn
 }
+
+output "pipeline_role_arns" {
+  description = "ARNs of the roles each pipeline plans and applies its root with, by pipeline and job, such as mail-plan."
+  value       = { for name, role in aws_iam_role.pipeline : name => role.arn }
+}

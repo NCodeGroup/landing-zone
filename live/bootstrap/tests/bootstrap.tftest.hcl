@@ -1171,3 +1171,70 @@ run "bastion_secrets" {
     error_message = "A policy must deny importing or updating a revocation list to every principal but the administrators' role (ADR-1011 decision 6)."
   }
 }
+
+run "pipeline_roles" {
+  command = plan
+
+  assert {
+    condition     = { for name, role in aws_iam_role.pipeline : name => role.name } == { mail-apply = "ncode-pipeline-mail-apply", mail-plan = "ncode-pipeline-mail-plan" }
+    error_message = "The mail root must have one role that plans and one that applies."
+  }
+
+  assert {
+    condition = alltrue([
+      for name, environment in { mail-plan = "mail-plan", mail-apply = "mail" } :
+      jsondecode(aws_iam_role.pipeline[name].assume_role_policy).Statement[*].Condition == [{
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          "token.actions.githubusercontent.com:sub" = "repo:NCodeGroup@12114478/landing-zone@1519762915:environment:${environment}"
+        }
+        StringLike = { "sts:RoleSessionName" = "gh-*-*" }
+      }]
+    ])
+    error_message = "Each pipeline role must trust its own GitHub environment of this repository and nothing else."
+  }
+
+  assert {
+    condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com" && toset(aws_iam_openid_connect_provider.github.client_id_list) == toset(["sts.amazonaws.com"])
+    error_message = "The identity provider must be GitHub Actions', for AWS's token service alone."
+  }
+}
+
+run "pipeline_role_policies" {
+  command = plan
+
+  override_resource {
+    target = aws_s3_bucket.state
+    values = {
+      arn = "arn:aws:s3:::ncode-audit-tofu-state-222222222222"
+    }
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.pipeline["mail-plan"].policy).Statement : s.Sid => [flatten([s.Action]), s.Resource]
+      } == {
+      FindTheState           = [["s3:ListBucket"], "arn:aws:s3:::ncode-audit-tofu-state-222222222222"]
+      ReadItsState           = [["s3:GetObject"], "arn:aws:s3:::ncode-audit-tofu-state-222222222222/mail/*"]
+      LockItsState           = [["s3:DeleteObject", "s3:PutObject"], "arn:aws:s3:::ncode-audit-tofu-state-222222222222/mail/*.tflock"]
+      UseTheStateKey         = [["kms:Decrypt", "kms:GenerateDataKey"], "arn:aws:kms:us-west-2:222222222222:key/11111111-2222-3333-4444-555555555555"]
+      ReadItsOwnVendorTokens = [["ssm:GetParameter"], "arn:aws:ssm:us-west-2:222222222222:parameter/landing-zone/mail-plan/*"]
+    }
+    error_message = "The role that plans must only read its root's state and its own tokens, lock the state and use the state key."
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.pipeline["mail-apply"].policy).Statement : s.Sid => s.Resource if contains(["WriteItsState", "ReadItsOwnVendorTokens"], s.Sid)
+      } == {
+      WriteItsState          = "arn:aws:s3:::ncode-audit-tofu-state-222222222222/mail/terraform.tfstate"
+      ReadItsOwnVendorTokens = "arn:aws:ssm:us-west-2:222222222222:parameter/landing-zone/mail-apply/*"
+    }
+    error_message = "The role that applies must write its own root's state alone, and read its own tokens alone."
+  }
+
+  assert {
+    condition     = length(jsondecode(aws_iam_role_policy.pipeline["mail-apply"].policy).Statement) == 6
+    error_message = "The role that applies must have the planning role's permissions and the write to its state, and no more."
+  }
+}

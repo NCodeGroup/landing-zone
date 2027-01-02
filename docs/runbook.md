@@ -1023,3 +1023,48 @@ sets who administers it and what its users and guests may do
 - A setting that blocks needed work is changed back in a pull request and applied. In an emergency, either administrator
   changes it in the Entra admin center, and the pull request follows.
 - `prevent_destroy` keeps an apply from deleting the emergency administrator.
+
+## 11. GitHub Actions: a Pipeline's Identities
+
+A pipeline applies each root outside bootstrap, once the owner has reviewed its plan
+([ADR-1016](decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md)). Its identities are
+bootstrap. These steps make those of `live/mail`, the only one so far
+([ADR-1019](decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md)).
+
+1. **AWS:** apply `live/bootstrap` as section 1's step 12 says.
+   - Who: the owner, or an agent the owner asks in that session, once the owner has signed in.
+   - Check: the plan adds GitHub's identity provider and, for each pipeline, two roles and their policies, and changes or
+     destroys nothing. `tofu output pipeline_role_arns` prints a role for `mail-plan` and one for `mail-apply`.
+2. **Microsoft:** apply `live/entra` as section 10's steps 3 to 5 say.
+   - Who: as step 1.
+   - Check: the plan adds two apps, and each one's service principal, GitHub credential and permission, and changes or
+     destroys nothing. `tofu output pipeline_client_ids` prints an ID for each.
+3. **The GitHub environments,** in a PowerShell signed in to GitHub with `gh`. The role's ARN holds an account ID, so it
+   is a secret, which GitHub masks in the public log:
+
+   ```powershell
+   $repository = 'repos/NCodeGroup/landing-zone'
+   $owner = gh api user --jq .id
+   foreach ($name in 'mail-plan', 'mail') {
+     $settings = @{
+       can_admins_bypass        = $false
+       deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true }
+       reviewers                = @(if ($name -eq 'mail') { @{ type = 'User'; id = [int]$owner } })
+     }
+     ConvertTo-Json $settings -Depth 5 | gh api -X PUT "$repository/environments/$name" --input -
+     gh api -X POST "$repository/environments/$name/deployment-branch-policies" -f name=main
+     gh secret set AWS_ROLE_ARN --env $name --repo NCodeGroup/landing-zone
+     gh variable set ENTRA_CLIENT_ID --env $name --repo NCodeGroup/landing-zone
+   }
+   ```
+
+   Answer each prompt with step 1's and step 2's output: `mail-plan`'s for the first environment, and `mail-apply`'s for
+   the second.
+   - Who: as step 1.
+   - Check: `gh api "$repository/environments" --jq '.environments[] | {name, can_admins_bypass, protection_rules}'` shows a
+     required reviewer on `mail` alone, no bypass for administrators on either, and both limited to the branch `main`.
+
+### Rollback
+
+- To stop a pipeline at once, delete its two GitHub environments: nothing else can then assume its roles or sign in as its
+  apps. A pull request that takes the pipeline out of both roots removes the identities.
