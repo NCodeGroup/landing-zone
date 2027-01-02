@@ -7,11 +7,13 @@ The landing zone's root for NCode Group's mail zones at Cloudflare and the token
 | The zones `ncodegroup.com` and `ncodegroup.net`, kept with `prevent_destroy`, and their DNSSEC | [ADR-1004](../../docs/decisions/1004-vendor-accounts-are-ncode-groups-own.md) decision 2 |
 | A Cloudflare token for each job of the mail pipeline, which reads or changes those two zones' records alone, and its copy in the audit account's Parameter Store | [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) decision 6 |
 
-The zones' records aren't here: the pipeline applies them from `live/mail`. `ncode.io` was moved by hand, and the
-platform's zones are in `identity-platform`.
+The zones' records aren't here: the pipeline applies them from `live/mail`. The platform's zones are in
+`identity-platform`.
 
-This is a bootstrap root: it is applied from a shell, with a Cloudflare token the owner makes for the session. The numbered
-steps are in the runbook's [section 12](../../docs/runbook.md#12-cloudflare-the-mail-zones-and-the-pipelines-tokens).
+This is a bootstrap root: it is applied from a shell on the bastion, whose change token the owner gives two more
+permissions for that apply ([ADR-1020](../../docs/decisions/1020-the-bastions-change-token-gets-two-more-permissions-for-one-apply.md)).
+The numbered steps are in the runbook's
+[section 12](../../docs/runbook.md#12-cloudflare-the-mail-zones-and-the-pipelines-tokens).
 
 <!-- BEGIN_TF_DOCS -->
 <!-- prettier-ignore-start -->

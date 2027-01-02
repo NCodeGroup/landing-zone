@@ -1,6 +1,6 @@
 # 1014. The owner's bastion reads NCode Group's Cloudflare account with one token, and changes its zones with another
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1020)
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
 - **Amends:** 1009 and 1011

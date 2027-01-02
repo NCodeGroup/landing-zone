@@ -8,8 +8,9 @@
 # reads live/cloudflare's versions.tf, providers.tf and main.tf and live/bootstrap's main.tf, without their comment lines,
 # and fails when the state or the plan block lacks the aws_kms method or `enforced = true`; when the backend or the key
 # provider names another bucket, key alias or role than live/bootstrap creates; when the backend's key isn't cloudflare's
-# own; when a zone lacks `prevent_destroy = true`; when the tokens don't follow the rotation date; when the cloudflare
-# provider sets a credential; or when the aws provider reaches another account than ncode-audit.
+# own; when the jobs or the path of the tokens differ from those the roles of live/bootstrap read; when a zone lacks
+# `prevent_destroy = true`; when the tokens don't follow the rotation date; when the cloudflare provider sets a
+# credential; or when the aws provider reaches another account than ncode-audit.
 [CmdletBinding()]
 param()
 
@@ -89,6 +90,15 @@ foreach ($name in 'audit_access_role', 'state_bucket_prefix', 'state_key_alias')
     $value = [regex]::Match($bootstrapLocals, "(?m)^[ \t]*${name}[ \t]*=[ \t]*(""[^""]*"")").Groups[1].Value
     Test-Case "local.$name matches live/bootstrap's" ($value -and (Test-Line $locals "${name}[ \t]*=[ \t]*$([regex]::Escape($value))"))
 }
+
+$pipelines = [regex]::Matches([regex]::Match($bootstrap, '(?m)^[ \t]*pipelines[ \t]*=[ \t]*\[([^\]]*)\]').Groups[1].Value, '"([^"]+)"').ForEach({ $_.Groups[1].Value })
+$suffixes = [regex]::Matches($bootstrap, '(?m)^[ \t]*"\$\{root\}-(\w+)"[ \t]*=[ \t]*\{').ForEach({ $_.Groups[1].Value })
+$roles = @(foreach ($root in $pipelines) { foreach ($suffix in $suffixes) { "$root-$suffix" } }) -like 'mail-*' | Sort-Object
+$tokens = [regex]::Match($main, '(?ms)^[ \t]*pipeline_tokens[ \t]*=[ \t]*\{(.*?)^[ \t]*\}').Groups[1].Value
+$jobs = [regex]::Matches($tokens, '(?m)^[ \t]*([\w-]+)[ \t]*=').ForEach({ $_.Groups[1].Value }) | Sort-Object
+Test-Case "local.pipeline_tokens names the jobs of live/bootstrap's mail roles" ($jobs -and ($jobs -join ' ') -ceq ($roles -join ' '))
+$parameter = @(Get-Block $main 'resource "aws_ssm_parameter" "cloudflare_token"')[0]
+Test-Case "each token is stored under the path live/bootstrap lets its job's role read" ((Test-Line $parameter 'name[ \t]*=[ \t]*"/landing-zone/\$\{each\.key\}/cloudflare-api-token"') -and $bootstrap -match ':parameter/landing-zone/\$\{each\.key\}/\*"')
 
 $zone = @(Get-Block @(Get-Block $main 'resource "cloudflare_zone" "mail"')[0] 'lifecycle')[0]
 Test-Case 'resource "cloudflare_zone" "mail" sets prevent_destroy = true' (Test-Line $zone 'prevent_destroy[ \t]*=[ \t]*true')
