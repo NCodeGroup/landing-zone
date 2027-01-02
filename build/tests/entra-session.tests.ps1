@@ -118,8 +118,8 @@ function Test-Clean {
     -not $env:ARM_TENANT_ID -and -not $env:ARM_CLIENT_ID -and -not $env:ARM_CLIENT_SECRET -and -not (Get-Variable entraToken -Scope Script -ErrorAction Ignore)
 }
 
-foreach ($name in 'Start-EntraSession.ps1', 'Stop-EntraSession.ps1') {
-    Test-Case "Get-Help shows $name's own help" ((Get-Help (Join-Path $build $name)).Synopsis -cmatch 'Microsoft tenant|session')
+foreach ($script in @('Start-EntraSession.ps1', 'Signs in to '), @('Stop-EntraSession.ps1', 'Ends the session ')) {
+    Test-Case "Get-Help shows $($script[0])'s own help" ((Get-Help (Join-Path $build $script[0])).Synopsis.TrimStart().StartsWith($script[1], [StringComparison]::Ordinal))
 }
 
 Reset-Tenant
