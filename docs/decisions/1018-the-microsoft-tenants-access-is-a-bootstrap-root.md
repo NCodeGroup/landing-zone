@@ -1,6 +1,6 @@
 # 1018. The Microsoft tenant's access is a bootstrap root, applied with an app that lasts one session
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 1019)
 - **Date:** 2027-01-01
 - **Deciders:** NCode Group
 - **Amends:** 1009

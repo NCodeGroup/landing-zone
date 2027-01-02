@@ -1205,3 +1205,109 @@ resource "aws_cloudformation_stack_set_instance" "bastion_change" {
     organizational_unit_ids = [aws_organizations_organization.this.roots[0].id]
   }
 }
+
+# The roles of each root that a GitHub Actions pipeline applies, in ncode-audit, which holds the state: one plans and one
+# applies, and each trusts one GitHub environment alone (ADR-1016 decisions 4 to 6, ADR-1019). A root joins with one
+# more entry in pipelines.
+locals {
+  pipelines = ["mail"]
+
+  # GitHub's immutable subject names the owner and the repository by their public IDs too, so a repository made again
+  # under the same name can't assume the roles. live/entra names the same one.
+  github_issuer  = "token.actions.githubusercontent.com"
+  github_subject = "repo:NCodeGroup@12114478/landing-zone@1519762915"
+
+  pipeline_roles = merge([
+    for root in local.pipelines : {
+      "${root}-plan"  = { root = root, environment = "${root}-plan", applies = false }
+      "${root}-apply" = { root = root, environment = root, applies = true }
+    }
+  ]...)
+}
+
+resource "aws_iam_openid_connect_provider" "github" {
+  provider = aws.audit
+
+  url            = "https://${local.github_issuer}"
+  client_id_list = ["sts.amazonaws.com"]
+}
+
+resource "aws_iam_role" "pipeline" {
+  provider = aws.audit
+  for_each = local.pipeline_roles
+
+  name                 = "${local.organization}-pipeline-${each.key}"
+  description          = "${each.value.applies ? "Applies" : "Plans"} live/${each.value.root} from the GitHub environment ${each.value.environment}"
+  max_session_duration = 3600
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "TrustOneGitHubEnvironment"
+        Effect    = "Allow"
+        Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
+        Action    = "sts:AssumeRoleWithWebIdentity"
+        Condition = {
+          StringEquals = {
+            "${local.github_issuer}:aud" = "sts.amazonaws.com"
+            "${local.github_issuer}:sub" = "${local.github_subject}:environment:${each.value.environment}"
+          }
+          # gh-<run ID>-<run attempt>, so CloudTrail ties each call to its run.
+          StringLike = { "sts:RoleSessionName" = "gh-*-*" }
+        }
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "pipeline" {
+  provider = aws.audit
+  for_each = local.pipeline_roles
+
+  name = aws_iam_role.pipeline[each.key].name
+  role = aws_iam_role.pipeline[each.key].name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat([
+      {
+        Sid      = "FindTheState"
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = aws_s3_bucket.state.arn
+      },
+      {
+        Sid      = "ReadItsState"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.state.arn}/${each.value.root}/*"
+      },
+      {
+        # A plan takes the lock too.
+        Sid      = "LockItsState"
+        Effect   = "Allow"
+        Action   = ["s3:DeleteObject", "s3:PutObject"]
+        Resource = "${aws_s3_bucket.state.arn}/${each.value.root}/*.tflock"
+      },
+      {
+        Sid      = "UseTheStateKey"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt", "kms:GenerateDataKey"]
+        Resource = aws_kms_key.state.arn
+      },
+      {
+        # The parameters use the key AWS manages for Parameter Store, which the account's roles reach through it.
+        Sid      = "ReadItsOwnVendorTokens"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${var.aws_region}:${aws_organizations_account.audit.id}:parameter/landing-zone/${each.key}/*"
+      },
+      ], each.value.applies ? [
+      {
+        Sid      = "WriteItsState"
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.state.arn}/${each.value.root}/terraform.tfstate"
+      },
+    ] : [])
+  })
+}

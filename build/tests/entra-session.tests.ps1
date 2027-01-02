@@ -85,7 +85,7 @@ function Invoke-RestMethod([string]$Method, [string]$Uri, $Body, [hashtable]$Hea
         }
         '^POST servicePrincipals$' { return [pscustomobject]@{ id = 'principal-1' } }
         '^GET servicePrincipals\?.*00000003-' {
-            $roles = foreach ($r in 'Policy.Read.All', 'Policy.ReadWrite.AuthenticationMethod', 'Policy.ReadWrite.Authorization', 'RoleManagement.ReadWrite.Directory', 'User.ReadWrite.All', 'Mail.ReadWrite') {
+            $roles = foreach ($r in 'Application.ReadWrite.All', 'AppRoleAssignment.ReadWrite.All', 'Policy.Read.All', 'Policy.ReadWrite.AuthenticationMethod', 'Policy.ReadWrite.Authorization', 'RoleManagement.ReadWrite.Directory', 'User.ReadWrite.All', 'Mail.ReadWrite') {
                 [pscustomobject]@{ id = $r; value = $r; allowedMemberTypes = @($r -eq $script:tenant.Missing ? 'User' : 'Application') }
             }
             return [pscustomobject]@{ value = @([pscustomobject]@{ id = 'graph'; appRoles = $roles }) }
@@ -122,7 +122,7 @@ Reset-Tenant
 . (Join-Path $build 'Start-EntraSession.ps1') 6> $null
 Test-Case 'a sign-in waits for the owner, and longer when Microsoft asks for it' (($tenant.Waits -join ',') -eq '5,5,10')
 Test-Case 'a session sets the credentials the providers read' ($env:ARM_TENANT_ID -eq 'tenant' -and $env:ARM_CLIENT_ID -eq 'client-1' -and $env:ARM_CLIENT_SECRET -eq 'stand-in')
-Test-Case 'a session grants only the permissions live/entra needs' (($tenant.Roles | Sort-Object) -join ',' -eq 'Policy.Read.All,Policy.ReadWrite.AuthenticationMethod,Policy.ReadWrite.Authorization,RoleManagement.ReadWrite.Directory,User.ReadWrite.All')
+Test-Case 'a session grants only the permissions live/entra needs' (($tenant.Roles | Sort-Object) -join ',' -eq 'Application.ReadWrite.All,AppRoleAssignment.ReadWrite.All,Policy.Read.All,Policy.ReadWrite.AuthenticationMethod,Policy.ReadWrite.Authorization,RoleManagement.ReadWrite.Directory,User.ReadWrite.All')
 Test-Case "a session's secret expires within two hours" ($tenant.Expires -gt [DateTime]::UtcNow.AddMinutes(110) -and $tenant.Expires -le [DateTime]::UtcNow.AddHours(2))
 . (Join-Path $build 'Stop-EntraSession.ps1') 6> $null
 Test-Case 'ending a session renews the sign-in first' ($tenant.Token -eq 'renewed')

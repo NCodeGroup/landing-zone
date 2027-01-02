@@ -18,6 +18,7 @@ and its roles in every account.
 | The assignment of the group `administrators`, with `AdministratorAccess`, to each member account in IAM Identity Center, so the access portal lists every account | [ADR-1012](../../docs/decisions/1012-administrators-sign-in-to-every-account.md) |
 | The bastion's IAM Roles Anywhere trust anchor and profile and its roles `ncode-bastion-read`, `ncode-bastion-change` and `ncode-bastion-crl-publisher` in `ncode-mgmt`, and the stack sets that give every member account the read-only role and each but `ncode-audit` the change role and its boundary | [ADR-1011](../../docs/decisions/1011-the-bastion-reads-without-a-sign-in.md) |
 | The organization's monthly budget in `ncode-mgmt`, which alerts on actual and forecast spend | [ADR-1007](../../docs/decisions/1007-budget-alerts-at-every-billing-vendor.md) decisions 1, 3 and 4 |
+| GitHub Actions' identity provider and the roles of each pipeline in `ncode-audit`: one plans and one applies its root, each for one GitHub environment | [ADR-1016](../../docs/decisions/1016-bootstrap-is-applied-by-hand-and-everything-else-by-a-pipeline.md) decisions 4 to 6, [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) |
 
 The owner applies it by hand, from their own machine, with short-lived credentials; no workflow holds credentials for
 it ([ADR-1009](../../docs/decisions/1009-owner-applies-roots-with-short-lived-credentials.md)). Its first applies run
@@ -58,12 +59,15 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | [aws_iam_account_alias.audit](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_account_alias) | resource |
 | [aws_iam_account_alias.identity](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_account_alias) | resource |
 | [aws_iam_account_alias.management](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_account_alias) | resource |
+| [aws_iam_openid_connect_provider.github](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_openid_connect_provider) | resource |
 | [aws_iam_role.bastion_change](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role.bastion_crl_publisher](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role.bastion_read](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role.pipeline](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy.bastion_change](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.bastion_crl_publisher](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy.bastion_read](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
+| [aws_iam_role_policy.pipeline](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy_attachment.bastion_read](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_identitystore_group.administrators](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/identitystore_group) | resource |
 | [aws_kms_alias.state](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_alias) | resource |
@@ -127,6 +131,7 @@ never from a committed file ([ADR-1001](../../docs/decisions/1001-the-landing-zo
 | bastion\_trust\_anchor\_arn | ARN of the bastion's IAM Roles Anywhere trust anchor, which the bastion's signing helper names. |
 | identity\_account\_id | ID of the ncode-identity account, which identity-platform's roots name as their AWS account. |
 | organization\_id | ID of the organization. |
+| pipeline\_role\_arns | ARNs of the roles each pipeline plans and applies its root with, by pipeline and job, such as mail-plan. |
 | state\_bucket | Name of the bucket that holds the landing zone's state. |
 | state\_key\_arn | ARN of the KMS key that encrypts the landing zone's state and plans. |
 <!-- prettier-ignore-end -->
