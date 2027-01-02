@@ -5,6 +5,7 @@ The landing zone's root for the DNS records of NCode Group's mail domains, `ncod
 | Manages | Why |
 | --- | --- |
 | Each domain's MX, SPF and autodiscover records, which Microsoft 365 needs | [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) decision 1 |
+| The record by which Microsoft verifies that NCode Group's tenant owns each domain, which [`live/entra`](../entra/README.md) prints | [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) decision 1 |
 | Each domain's DMARC record, which has receivers refuse mail that only claims to come from it | [ADR-1019](../../docs/decisions/1019-the-mail-pipeline-changes-dns-and-branding-never-a-domain-or-a-mailbox.md) decision 1 |
 
 A pipeline applies this root, never a shell: [`mail.yml`](../../.github/workflows/mail.yml) plans each change on `main`,
